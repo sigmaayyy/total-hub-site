@@ -41,6 +41,18 @@ body {
   min-height: 100vh;
 }
 
+/* Lock site content until authenticated */
+body.auth-locked {
+  overflow: hidden;
+}
+body.auth-locked .topbar,
+body.auth-locked .wrap,
+body.auth-locked .footer {
+  filter: blur(14px);
+  pointer-events: none;
+  user-select: none;
+}
+
 button, input { font: inherit; }
 
 .topbar {
@@ -56,6 +68,7 @@ button, input { font: inherit; }
   position: sticky;
   top: 0;
   z-index: 50;
+  transition: filter 0.25s ease;
 }
 
 .logo {
@@ -110,6 +123,7 @@ button, input { font: inherit; }
 .wrap {
   width: min(1120px, calc(100% - 32px));
   margin: 36px auto 80px;
+  transition: filter 0.25s ease;
 }
 
 .hero {
@@ -332,6 +346,7 @@ button, input { font: inherit; }
   font-size: 12px;
   padding: 28px 16px;
   border-top: 1px solid var(--line-soft);
+  transition: filter 0.25s ease;
 }
 
 .modalback {
@@ -346,6 +361,12 @@ button, input { font: inherit; }
   z-index: 100;
 }
 .modalback.open { display: flex; }
+
+#authModal {
+  background: radial-gradient(ellipse 75% 55% at 50% 0%, rgba(0, 245, 160, 0.1), transparent 65%), rgba(2, 6, 5, 0.92);
+  backdrop-filter: blur(18px);
+  z-index: 150;
+}
 
 .modal {
   width: min(440px, 100%);
@@ -371,6 +392,112 @@ button, input { font: inherit; }
   cursor: pointer;
 }
 .closex:hover { color: var(--text) !important; }
+
+/* Auth Modal & Controls */
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.auth-brand img {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.auth-subtitle {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: -8px 0 16px;
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.auth-tab {
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-tab.active {
+  background: var(--green);
+  color: #002416;
+  border-color: var(--green);
+}
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.auth-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.auth-field input {
+  background: #050b09;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 14px;
+  color: var(--text);
+  outline: none;
+}
+.auth-field input:focus {
+  border-color: var(--green);
+}
+.auth-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--green);
+  background: var(--green);
+  color: #002416;
+  font-weight: 800;
+  cursor: pointer;
+  margin-top: 6px;
+}
+.auth-btn:hover { filter: brightness(1.06); }
+.auth-btn.secondary {
+  background: transparent;
+  color: var(--green);
+}
+.auth-box {
+  border: 1px solid var(--line);
+  background: #060e0b;
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.auth-warning {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 50, 80, 0.12);
+  border: 1px solid rgba(255, 50, 80, 0.45);
+  color: #ff6b81;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.auth-code {
+  display: inline-block;
+  background: #020504;
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--green);
+  font-size: 12px;
+}
+.hidden { display: none !important; }
 
 .helpmodal {
   width: min(720px, 100%);
@@ -495,7 +622,9 @@ button, input { font: inherit; }
 .light-mode .codebox,
 .light-mode .searchrow input,
 .light-mode .filter,
-.light-mode .iconbtn { background: #f4faf7; color: #2a4e3a; }
+.light-mode .iconbtn,
+.light-mode .auth-field input,
+.light-mode .auth-box { background: #f4faf7; color: #2a4e3a; }
 .light-mode .codebox { color: #3d6b54; }
 .compact .script-card { padding: 14px; min-height: 0; }
 .compact .desc { margin: 8px 0; }
@@ -575,8 +704,6 @@ button, input { font: inherit; }
   }
 }
 
-
-
 #adblockScreen{position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse 75% 55% at 50% 0%,rgba(0,245,160,.12),transparent 65%),rgba(2,6,5,.97);backdrop-filter:blur(18px)}
 #adblockScreen.active{display:flex}
 .adblock-card{width:min(460px,100%);padding:34px 28px;text-align:center;border:1px solid rgba(0,245,160,.24);border-radius:20px;background:linear-gradient(145deg,#0b1712,#060c09);box-shadow:0 24px 90px rgba(0,0,0,.55),0 0 45px rgba(0,245,160,.07)}
@@ -586,10 +713,9 @@ button, input { font: inherit; }
 .adblock-refresh{width:100%;padding:12px 18px;border:1px solid var(--green);border-radius:10px;background:var(--green);color:#03110b;font-weight:800;cursor:pointer}
 .adblock-refresh:hover{filter:brightness(1.08)}
 .adblock-note{display:block;margin-top:14px;color:#587565;font-size:11px}
-
 </style>
 </head>
-<body>
+<body class="auth-locked">
 <div class="mouse-glow" id="mouseGlow" aria-hidden="true"></div>
 
 <div id="adblockScreen" role="dialog" aria-modal="true" aria-labelledby="adblockTitle">
@@ -602,8 +728,6 @@ button, input { font: inherit; }
   </div>
 </div>
 
-
-
 <header class="topbar">
   <a class="logo" href="./" aria-label="Total Hub Home"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
   <nav class="nav" aria-label="Main navigation">
@@ -611,6 +735,7 @@ button, input { font: inherit; }
     <a class="youtube" href="https://www.youtube.com/@sigmaayyyy" target="_blank" rel="noopener">YouTube</a>
     <button class="help" id="helpBtn">Help &amp; Tools</button>
     <button id="settingsBtn">Settings</button>
+    <button id="authNavBtn" class="help">Login / Sign Up</button>
   </nav>
 </header>
 
@@ -678,6 +803,88 @@ button, input { font: inherit; }
   </section>
 </div>
 
+<div class="modalback open" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <section class="modal">
+    <div class="modalhead">
+      <div class="auth-brand">
+        <img src="assets/totalhub-logo.png" alt="Total Hub logo">
+        <h2 id="authTitle">Total Hub Access</h2>
+      </div>
+      <button id="closeAuth" class="closex hidden" aria-label="Close">×</button>
+    </div>
+    <p class="auth-subtitle">Log in or sign up with your Discord account to access the script library.</p>
+
+    <div class="auth-tabs">
+      <button type="button" class="auth-tab active" data-auth-mode="login">Login</button>
+      <button type="button" class="auth-tab" data-auth-mode="signup">Sign Up</button>
+    </div>
+
+    <!-- LOGIN VIEW -->
+    <form id="loginForm">
+      <div class="auth-field">
+        <label for="loginUsername">Discord Username</label>
+        <input id="loginUsername" type="text" placeholder="e.g. sigmaayyyy" required>
+      </div>
+      <div class="auth-field">
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" placeholder="Enter your password" required>
+      </div>
+      <button type="submit" class="auth-btn">Log In</button>
+      <div id="loginError" class="auth-warning hidden"></div>
+    </form>
+
+    <!-- SIGN UP VIEW -->
+    <div id="signupFlow" class="hidden">
+      <!-- Step 1: Enter desired credentials & check server -->
+      <form id="signupStep1">
+        <div class="auth-field">
+          <label for="signupUsername">Discord Username</label>
+          <input id="signupUsername" type="text" placeholder="Your exact Discord username" required>
+        </div>
+        <div class="auth-field">
+          <label for="signupPassword">Desired Password</label>
+          <input id="signupPassword" type="password" placeholder="Create a password (min 6 chars)" minlength="6" required>
+        </div>
+        <button type="submit" class="auth-btn">Continue</button>
+      </form>
+
+      <!-- Step 2A: Not in Discord server -->
+      <div id="joinServerStep" class="auth-box hidden">
+        <p style="margin-bottom:10px;">You must join our Discord server before creating an account:</p>
+        <a href="https://discord.gg/FSkhEtBnaP" target="_blank" rel="noopener" class="auth-btn secondary" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px;">
+          Join Discord Server ↗
+        </a>
+        <button type="button" id="confirmJoinedBtn" class="auth-btn">I have joined the discord</button>
+        <div id="notJoinedWarning" class="auth-warning hidden">You still haven't joined the discord.</div>
+      </div>
+
+      <!-- Step 2B: In Discord server -> Choose Signup or Login -->
+      <div id="inServerChoiceStep" class="auth-box hidden">
+        <p style="color:var(--green);font-weight:700;margin-bottom:8px;">✓ Discord server membership confirmed!</p>
+        <p style="color:var(--muted);margin-bottom:12px;">Choose how you would like to continue:</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="chooseSignupBtn" class="auth-btn">Sign Up</button>
+          <button type="button" id="chooseLoginBtn" class="auth-btn secondary">Login</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Channel message & role verification -->
+      <div id="verifyStep" class="auth-box hidden">
+        <p style="font-weight:700;margin-bottom:8px;">Complete Discord Verification</p>
+        <p style="color:var(--muted);margin-bottom:8px;">
+          1. Send <span class="auth-code">website verify</span> in channel
+          <span class="auth-code">&lt;#1579194858390687784&gt;</span>.
+        </p>
+        <p style="color:var(--muted);margin-bottom:12px;">
+          2. Make sure you have the required verified role in the server.
+        </p>
+        <button type="button" id="completeSignupBtn" class="auth-btn">Verify &amp; Create Account</button>
+        <div id="verifyWarning" class="auth-warning hidden"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Adsterra Social Bar -->
@@ -733,6 +940,11 @@ function getShownScripts() {
 const ACTION_GATE_URL = 'https://araplhn.org/4/8cd6318dbfa3f6a8b368f31f9176b438';
 
 function runWithActionGate(control, action) {
+  if (!isAuthenticated()) {
+    enforceAuthGate();
+    return;
+  }
+
   if (control.dataset.actionGateReady === 'true') {
     control.dataset.actionGateReady = 'false';
     action();
@@ -900,7 +1112,6 @@ const executorItems = [
   ['Wave', 'https://weao.xyz/'], ['Solara', 'https://weao.xyz/']
 ];
 
-
 function gateExecutorLink(event, link, destination) {
   event.preventDefault();
   if (link.dataset.actionGateReady === 'true') {
@@ -948,10 +1159,218 @@ document.getElementById('closeHelp').addEventListener('click', () => helpModal.c
 helpModal.addEventListener('click', e => { if (e.target === helpModal) helpModal.classList.remove('open'); });
 document.querySelectorAll('[data-help-tab]').forEach(b => b.addEventListener('click', () => showHelpTab(b.dataset.helpTab)));
 
+// Automatically uses localhost:3000 during local testing and your live domain origin in production
+const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:')
+  ? 'http://localhost:3000'
+  : window.location.origin;
+
+const authModal = document.getElementById('authModal');
+const authNavBtn = document.getElementById('authNavBtn');
+
+function isAuthenticated() {
+  try {
+    return Boolean(localStorage.getItem('totalhub-user'));
+  } catch {
+    return false;
+  }
+}
+
+function enforceAuthGate() {
+  const savedUser = isAuthenticated() ? localStorage.getItem('totalhub-user') : null;
+  if (savedUser) {
+    document.body.classList.remove('auth-locked');
+    authModal.classList.remove('open');
+    authNavBtn.textContent = `👤 ${savedUser} (Logout)`;
+  } else {
+    document.body.classList.add('auth-locked');
+    settingsModal.classList.remove('open');
+    helpModal.classList.remove('open');
+    authModal.classList.add('open');
+    authNavBtn.textContent = 'Login / Sign Up';
+  }
+}
+
+enforceAuthGate();
+
+function resetSignupSteps() {
+  document.getElementById('signupStep1').classList.remove('hidden');
+  document.getElementById('joinServerStep').classList.add('hidden');
+  document.getElementById('inServerChoiceStep').classList.add('hidden');
+  document.getElementById('verifyStep').classList.add('hidden');
+  document.getElementById('notJoinedWarning').classList.add('hidden');
+  document.getElementById('verifyWarning').classList.add('hidden');
+}
+
+authNavBtn.addEventListener('click', () => {
+  if (isAuthenticated()) {
+    try { localStorage.removeItem('totalhub-user'); } catch {}
+    resetSignupSteps();
+    switchAuthMode('login');
+    enforceAuthGate();
+    notify('Logged out — please log in to continue.');
+    return;
+  }
+  resetSignupSteps();
+  switchAuthMode('login');
+  enforceAuthGate();
+});
+
+// Only allow closing the auth modal if already logged in
+document.getElementById('closeAuth').addEventListener('click', () => {
+  if (isAuthenticated()) authModal.classList.remove('open');
+});
+authModal.addEventListener('click', e => {
+  if (e.target === authModal && isAuthenticated()) authModal.classList.remove('open');
+});
+
+function switchAuthMode(mode) {
+  document.querySelectorAll('[data-auth-mode]').forEach(t => t.classList.toggle('active', t.dataset.authMode === mode));
+  document.getElementById('loginForm').classList.toggle('hidden', mode !== 'login');
+  document.getElementById('signupFlow').classList.toggle('hidden', mode !== 'signup');
+  if (mode === 'signup') resetSignupSteps();
+}
+
+document.querySelectorAll('[data-auth-mode]').forEach(tab => {
+  tab.addEventListener('click', () => switchAuthMode(tab.dataset.authMode));
+});
+
+// LOGIN HANDLER
+document.getElementById('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const errBox = document.getElementById('loginError');
+  errBox.classList.add('hidden');
+
+  const discordUsername = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordUsername, password })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      errBox.textContent = data.error || 'Login failed.';
+      errBox.classList.remove('hidden');
+      return;
+    }
+    localStorage.setItem('totalhub-user', data.user.discordUsername);
+    enforceAuthGate();
+    notify(`Welcome back, ${data.user.discordUsername}!`);
+  } catch {
+    errBox.textContent = 'Could not reach authentication server.';
+    errBox.classList.remove('hidden');
+  }
+});
+
+// SIGN UP STEP 1: Check if user is in server 1379886523515928677
+async function checkDiscordMembership() {
+  const discordUsername = document.getElementById('signupUsername').value.trim();
+  const res = await fetch(`${API_BASE}/api/check-member`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ discordUsername })
+  });
+  return await res.json();
+}
+
+document.getElementById('signupStep1').addEventListener('submit', async e => {
+  e.preventDefault();
+  document.getElementById('notJoinedWarning').classList.add('hidden');
+  document.getElementById('verifyWarning').classList.add('hidden');
+
+  try {
+    const status = await checkDiscordMembership();
+    document.getElementById('signupStep1').classList.add('hidden');
+
+    if (!status.inServer) {
+      document.getElementById('joinServerStep').classList.remove('hidden');
+    } else {
+      document.getElementById('inServerChoiceStep').classList.remove('hidden');
+    }
+  } catch {
+    notify('Could not reach authentication server.');
+  }
+});
+
+// "I have joined the discord" green button
+document.getElementById('confirmJoinedBtn').addEventListener('click', async () => {
+  const warning = document.getElementById('notJoinedWarning');
+  warning.classList.add('hidden');
+
+  try {
+    const status = await checkDiscordMembership();
+    if (!status.inServer) {
+      warning.textContent = "You still haven't joined the discord.";
+      warning.classList.remove('hidden');
+      return;
+    }
+
+    document.getElementById('joinServerStep').classList.add('hidden');
+    document.getElementById('inServerChoiceStep').classList.remove('hidden');
+  } catch {
+    warning.textContent = 'Could not reach authentication server.';
+    warning.classList.remove('hidden');
+  }
+});
+
+// User is in server -> clicks Login
+document.getElementById('chooseLoginBtn').addEventListener('click', () => {
+  const typedUser = document.getElementById('signupUsername').value.trim();
+  switchAuthMode('login');
+  document.getElementById('loginUsername').value = typedUser;
+});
+
+// User is in server -> clicks Sign Up -> show channel & role verification step
+document.getElementById('chooseSignupBtn').addEventListener('click', () => {
+  document.getElementById('inServerChoiceStep').classList.add('hidden');
+  document.getElementById('verifyStep').classList.remove('hidden');
+});
+
+// Final verification check ("website verify" in 1579194858390687784 + role 1379886523528515635)
+document.getElementById('completeSignupBtn').addEventListener('click', async () => {
+  const warnBox = document.getElementById('verifyWarning');
+  warnBox.classList.add('hidden');
+
+  const discordUsername = document.getElementById('signupUsername').value.trim();
+  const password = document.getElementById('signupPassword').value;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordUsername, password })
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      if (data.code === 'NOT_VERIFIED') {
+        const missing = [];
+        if (!data.sentVerifyMsg) missing.push('send "website verify" in channel 1579194858390687784');
+        if (!data.hasRole) missing.push('obtain the verified role (1379886523528515635)');
+        warnBox.textContent = `Please verify first: ${missing.join(' and ')}.`;
+      } else {
+        warnBox.textContent = data.error || 'Could not complete sign up.';
+      }
+      warnBox.classList.remove('hidden');
+      return;
+    }
+
+    localStorage.setItem('totalhub-user', data.user.discordUsername);
+    enforceAuthGate();
+    notify(`Account created! Welcome, ${data.user.discordUsername}`);
+  } catch {
+    warnBox.textContent = 'Could not reach authentication server.';
+    warnBox.classList.remove('hidden');
+  }
+});
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     settingsModal.classList.remove('open');
     helpModal.classList.remove('open');
+    if (isAuthenticated()) authModal.classList.remove('open');
   }
 });
 
@@ -980,8 +1399,6 @@ if (canHover) {
     frame++;
   }, { passive: true });
 }
-
-
 
 (function () {
   function lockPage() {
