@@ -1159,10 +1159,10 @@ document.getElementById('closeHelp').addEventListener('click', () => helpModal.c
 helpModal.addEventListener('click', e => { if (e.target === helpModal) helpModal.classList.remove('open'); });
 document.querySelectorAll('[data-help-tab]').forEach(b => b.addEventListener('click', () => showHelpTab(b.dataset.helpTab)));
 
-// Automatically uses localhost:3000 during local testing and your live domain origin in production
-const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:')
+// Point directly to your local Express auth server on port 3000 during local testing
+const API_BASE = ['localhost', '127.0.0.1'].includes(window.location.hostname) || window.location.protocol === 'file:'
   ? 'http://localhost:3000'
-  : window.location.origin;
+  : 'http://localhost:3000';
 
 const authModal = document.getElementById('authModal');
 const authNavBtn = document.getElementById('authNavBtn');
