@@ -467,7 +467,7 @@ button, input { font: inherit; }
   color: var(--text);
   font-size: 13.5px;
 }
-.pref-row input {
+.pref-row input[type="checkbox"] {
   width: 16px;
   height: 16px;
   accent-color: var(--green);
@@ -485,7 +485,29 @@ button, input { font: inherit; }
   border-radius: 9px;
   background: var(--panel, #101814);
   color: var(--text);
+  font-size: 14px;
+  min-width: 0;
 }
+.account-input:focus { outline: 2px solid color-mix(in srgb, var(--green) 45%, transparent); border-color: var(--green); }
+.settingsmodal .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 9px;
+  padding: 9px 13px;
+  border: 1px solid var(--green);
+  border-radius: 9px;
+  background: var(--green);
+  color: #002416;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter .15s, transform .15s;
+}
+.settingsmodal .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.settingsmodal .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.settingsmodal #deleteAccountBtn { background: transparent; border-color: #e34b65; color: #e34b65; }
 
 .neon-glow .script-card { box-shadow: 0 0 20px color-mix(in srgb, var(--green) 10%, transparent); }
 .glass-blur .script-card { background: rgba(8, 16, 13, 0.7); backdrop-filter: blur(14px); }
