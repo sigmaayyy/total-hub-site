@@ -149,10 +149,10 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
     <!-- LOGIN -->
     <section id="loginPanel">
       <h1>Welcome back</h1>
-      <p class="sub">Log in with your Discord username and password.</p>
+      <p class="sub">Log in with your Total Hub username and password.</p>
       <div class="alert red" id="loginErr"></div>
       <form id="loginForm">
-        <label><span>Discord username</span><input id="loginUser" autocomplete="username" placeholder="e.g. total" required></label>
+        <label><span>Total Hub username</span><input id="loginUser" autocomplete="username" placeholder="e.g. total" required></label>
         <label><span>Password</span><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" required></label>
         <button class="btn" type="submit">Log in</button>
       </form>
@@ -160,70 +160,28 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
 
     <!-- SIGN UP -->
     <section id="signupPanel" class="hidden">
-
-      <!-- Step 1: details -->
-      <div id="step1">
-        <h1>Create your account</h1>
-        <p class="sub">Enter your Discord username and the password you want.</p>
-        <div class="alert red" id="s1Err"></div>
-        <form id="s1Form">
-          <label><span>Discord username</span><input id="suUser" autocomplete="username" placeholder="e.g. total" required></label>
-          <label><span>Password</span><input id="suPass" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
-          <label><span>Confirm password</span><input id="suPass2" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat password" required></label>
-          <button class="btn" type="submit">Continue</button>
-        </form>
-      </div>
-
-      <!-- Step 2: not in server -->
-      <div id="step2" class="hidden">
-        <h1>Join the Discord</h1>
-        <p class="sub">We couldn't find <b id="s2Name"></b> in our server. Join it first, then come back.</p>
-        <div class="alert red" id="s2Err">You still haven't joined the discord.</div>
-        <a class="btn discord" href="https://discord.gg/FSkhEtBnaP" target="_blank" rel="noopener">Join the Discord server</a>
-        <button class="btn joined" id="joinedBtn" type="button">I have joined the discord</button>
-        <div class="back"><button type="button" data-back="step1">← Change username</button></div>
-      </div>
-
-      <!-- Step 3: in server, choose -->
-      <div id="step3" class="hidden">
-        <h1>You're in the server ✓</h1>
-        <p class="sub">Nice, <b id="s3Name"></b>. What would you like to do?</p>
-        <div class="alert red" id="s3Err"></div>
-        <button class="btn" id="chooseSignup" type="button">Sign up</button>
-        <button class="btn ghost" id="chooseLogin" type="button">Login</button>
-      </div>
-
-      <!-- Step 4: verification -->
-      <div id="step4" class="hidden">
-        <h1>Verify your account</h1>
-        <p class="sub">Send <code>website verify</code> in the verification channel on Discord, then press the button below.</p>
-        <div class="alert red" id="s4Err"></div>
-        <ul class="check-list">
-          <li id="chkMsg"><span class="dot">✓</span><span>Send <b>website verify</b> in the channel</span></li>
-          <li id="chkRole"><span class="dot">✓</span><span>Have the <b>verified role</b> in the server</span></li>
-        </ul>
-        <a class="btn discord" id="channelLink" href="#" target="_blank" rel="noopener">Open the verification channel</a>
-        <button class="btn" id="verifyBtn" type="button">Verify &amp; create account</button>
-        <div class="back"><button type="button" data-back="step3">← Back</button></div>
-      </div>
+      <h1>Create your account</h1>
+      <p class="sub">Choose a Total Hub username and password, then connect Discord to confirm you're a member with the verified role.</p>
+      <div class="alert red" id="s1Err"></div>
+      <form id="s1Form">
+        <label><span>Total Hub username</span><input id="suUser" autocomplete="username" placeholder="Choose a username" minlength="2" maxlength="32" required></label>
+        <label><span>Password</span><input id="suPass" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required></label>
+        <label><span>Confirm password</span><input id="suPass2" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Repeat password" required></label>
+        <button class="btn" id="signupContinue" type="submit">Continue with Discord</button>
+      </form>
     </section>
   </div>
 </main>
 
 <script>
 'use strict';
-const GUILD_ID = '1379886523515928677';
-const CHANNEL_ID = '1579194858390687784';
-
 const $ = id => document.getElementById(id);
 
 async function api(path, body) {
   try {
     const res = await fetch('/api' + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(body || {})
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin', body: JSON.stringify(body || {})
     });
     return await res.json();
   } catch {
@@ -234,7 +192,6 @@ function showErr(el, msg) { el.textContent = msg; el.classList.add('show'); }
 function clearErr(el) { el.classList.remove('show'); }
 function busy(btn, on) { btn.disabled = on; }
 
-/* Tabs */
 function switchTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   $('loginPanel').classList.toggle('hidden', name !== 'login');
@@ -243,10 +200,23 @@ function switchTab(name) {
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 if (location.hash === '#signup') switchTab('signup');
 
-/* Login */
+const params = new URLSearchParams(location.search);
+const errors = {
+  oauth_state: 'Your Discord signup session expired. Please try again.',
+  oauth_denied: 'Discord authorisation was cancelled. You can try again.',
+  oauth_failed: 'Discord signup could not be completed. Please try again.',
+  discord_role: 'You need to join the Total Hub Discord and obtain the verified role before signing up.',
+  account_exists: 'A Total Hub account is already linked to that Discord account. Please log in.',
+  username_taken: 'That Total Hub username is already taken. Choose another one.'
+};
+if (params.has('error')) {
+  switchTab('signup');
+  showErr($('s1Err'), errors[params.get('error')] || 'Signup could not be completed.');
+  history.replaceState({}, '', location.pathname + '#signup');
+}
+
 $('loginForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  clearErr($('loginErr'));
+  e.preventDefault(); clearErr($('loginErr'));
   const btn = e.submitter; busy(btn, true);
   const r = await api('/login', { username: $('loginUser').value, password: $('loginPass').value });
   busy(btn, false);
@@ -254,87 +224,16 @@ $('loginForm').addEventListener('submit', async e => {
   else showErr($('loginErr'), r.message || 'Login failed.');
 });
 
-/* Sign up steps */
-const steps = ['step1', 'step2', 'step3', 'step4'];
-function goStep(id) { steps.forEach(s => $(s).classList.toggle('hidden', s !== id)); }
-document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => goStep(b.dataset.back)));
-
-let creds = { username: '', password: '' };
-
-async function checkMembership(errEl) {
-  const r = await api('/signup/check', { username: creds.username });
-  if (!r.ok) { showErr(errEl, r.message || 'Something went wrong.'); return null; }
-  return r;
-}
-
-/* Step 1 */
 $('s1Form').addEventListener('submit', async e => {
-  e.preventDefault();
-  clearErr($('s1Err'));
-  const pass = $('suPass').value;
-  if (pass.length < 8) return showErr($('s1Err'), 'Password must be at least 8 characters.');
-  if (pass !== $('suPass2').value) return showErr($('s1Err'), 'Passwords do not match.');
-  creds = { username: $('suUser').value.trim().replace(/^@/, ''), password: pass };
+  e.preventDefault(); clearErr($('s1Err'));
+  const password = $('suPass').value;
+  if (password !== $('suPass2').value) return showErr($('s1Err'), 'Passwords do not match.');
   const btn = e.submitter; busy(btn, true);
-  const r = await checkMembership($('s1Err'));
+  const r = await api('/signup/start', { username: $('suUser').value, password });
   busy(btn, false);
-  if (!r) return;
-  if (r.accountExists) return showErr($('s1Err'), 'An account already exists for that user. Use the Login tab.');
-  $('s2Name').textContent = $('s3Name').textContent = creds.username;
-  if (r.inGuild) goStep('step3');
-  else { clearErr($('s2Err')); goStep('step2'); }
-});
-
-/* Step 2: "I have joined the discord" */
-$('joinedBtn').addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  clearErr($('s2Err'));
-  busy(btn, true);
-  const r = await checkMembership($('s2Err'));
-  busy(btn, false);
-  if (!r) return;
-  if (r.inGuild) goStep('step3');
-  else showErr($('s2Err'), "You still haven't joined the discord.");
-});
-
-/* Step 3 */
-$('chooseLogin').addEventListener('click', () => {
-  $('loginUser').value = creds.username;
-  switchTab('login');
-  goStep('step1');
-});
-$('chooseSignup').addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  clearErr($('s3Err'));
-  busy(btn, true);
-  const r = await api('/signup/start', creds);
-  busy(btn, false);
-  if (!r.ok) return showErr($('s3Err'), r.message || 'Could not start sign up.');
-  $('channelLink').href = `https://discord.com/channels/${GUILD_ID}/${CHANNEL_ID}`;
-  setCheck('chkMsg', null); setCheck('chkRole', null);
-  clearErr($('s4Err'));
-  goStep('step4');
-});
-
-/* Step 4 */
-function setCheck(id, ok) {
-  const li = $(id);
-  li.classList.toggle('ok', ok === true);
-  li.classList.toggle('bad', ok === false);
-  li.querySelector('.dot').textContent = ok === false ? '✕' : '✓';
-}
-$('verifyBtn').addEventListener('click', async e => {
-  const btn = e.currentTarget;
-  clearErr($('s4Err'));
-  busy(btn, true);
-  const r = await api('/signup/complete', creds);
-  busy(btn, false);
-  if (r.ok) { location.href = './'; return; }
-
-  if (r.code === 'NOT_IN_GUILD') { goStep('step2'); showErr($('s2Err'), "You still haven't joined the discord."); return; }
-  if (r.code === 'NO_MESSAGE') { setCheck('chkMsg', false); setCheck('chkRole', null); }
-  else if (r.code === 'NO_ROLE') { setCheck('chkMsg', true); setCheck('chkRole', false); }
-  showErr($('s4Err'), r.message || 'Verification failed.');
+  if (!r.ok) return showErr($('s1Err'), r.message || 'Could not start signup.');
+  if (!r.authorizeUrl) return showErr($('s1Err'), 'Discord did not provide an authorisation link.');
+  location.href = r.authorizeUrl;
 });
 </script>
 </body>
