@@ -8,15 +8,14 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits } = require('discord.js');
+const crypto = require('crypto');
 
 const {
-  DISCORD_TOKEN: DISCORD_BOT_TOKEN, JWT_SECRET,
-  SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+  DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_REDIRECT_URI,
+  JWT_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
   GUILD_ID = '1379886523515928677',
-  VERIFY_CHANNEL_ID = '1579194858390687784',
   VERIFIED_ROLE_ID = '1379886523528515635',
-  VERIFY_PHRASE = 'website verify', PORT = 3000, NODE_ENV
+  PORT = 3000, NODE_ENV
 } = process.env;
 
 if (!JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -59,36 +58,32 @@ async function saveAccount(account) {
   return dbRequest('accounts', { method: 'POST', query: 'on_conflict=discord_id', body: account, prefer: 'resolution=merge-duplicates,return=minimal' });
 }
 
-/* Discord verification */
-const client = new Client({ intents: [
-  GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers,
-  GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent
-] });
-client.once('ready', () => console.log(`Discord verification connection ready as ${client.user.tag}`));
-client.on('error', err => console.error('Discord connection error:', err.message));
-if (DISCORD_BOT_TOKEN) {
-  client.login(DISCORD_BOT_TOKEN).catch(err => {
-    console.error('Discord verification is unavailable; website and existing-account login will remain online:', err.message);
+/* Discord OAuth2 signup. No bot token, Gateway connection, or discord.js runtime is used. */
+const oauthPending = new Map();
+const OAUTH_PENDING_TTL = 10 * 60 * 1000;
+function oauthConfigured() {
+  return Boolean(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET && DISCORD_REDIRECT_URI);
+}
+function oauthStateCookie(res, state) {
+  res.cookie('th_oauth_state', state, {
+    httpOnly: true, sameSite: 'lax', secure: NODE_ENV === 'production',
+    maxAge: OAUTH_PENDING_TTL
   });
-} else {
-  console.warn('DISCORD_TOKEN is not set. Website and existing-account login will run; new signups will be temporarily unavailable.');
 }
-function discordReady(res) {
-  if (client.isReady()) return true;
-  fail(res, 'DISCORD_UNAVAILABLE', 'Discord verification is temporarily unavailable. Please try signing up again later.', 503);
-  return false;
+function clearOAuthState(res) {
+  res.clearCookie('th_oauth_state', { httpOnly: true, sameSite: 'lax', secure: NODE_ENV === 'production' });
 }
-async function findMember(rawName) {
-  const name = String(rawName || '').trim().replace(/^@/, '').toLowerCase();
-  if (!/^[a-z0-9_.]{2,32}$/.test(name)) return null;
-  const guild = await client.guilds.fetch(GUILD_ID);
-  const results = await guild.members.search({ query: name, limit: 10 });
-  return results.find(m => m.user.username.toLowerCase() === name) || null;
-}
-async function hasSentVerifyMessage(memberId, since) {
-  const channel = await client.channels.fetch(VERIFY_CHANNEL_ID);
-  const messages = await channel.messages.fetch({ limit: 100 });
-  return messages.some(m => m.author.id === memberId && m.createdTimestamp >= since && m.content.trim().toLowerCase() === VERIFY_PHRASE);
+async function discordApi(pathname, accessToken) {
+  const response = await fetch(`https://discord.com/api/v10${pathname}`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(`Discord API returned ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
 }
 
 /* One-time, safe import of existing JSON accounts. Re-running is idempotent. */
@@ -129,49 +124,110 @@ async function requireUser(req, res, next) {
     next();
   } catch { fail(res, 'LOGIN_REQUIRED', 'Please log in again.', 401); }
 }
-const pending = new Map();
-const PENDING_TTL = 30 * 60 * 1000;
-setInterval(() => { const now = Date.now(); for (const [id, t] of pending) if (now - t > PENDING_TTL) pending.delete(id); }, 60 * 1000).unref();
+const pendingCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [state, item] of oauthPending) {
+    if (now - item.createdAt > OAUTH_PENDING_TTL) oauthPending.delete(state);
+  }
+}, 60 * 1000);
+pendingCleanup.unref();
 
-app.post('/api/signup/check', async (req, res) => {
-  try {
-    if (!discordReady(res)) return;
-    const member = await findMember(req.body.username);
-    if (!member) return res.json({ ok: true, inGuild: false });
-    const exists = !!(await getAccountById(member.id));
-    res.json({ ok: true, inGuild: true, accountExists: exists });
-  } catch (e) { console.error(e); fail(res, 'SERVER', 'Could not check the Discord server right now. Try again shortly.', 500); }
-});
 app.post('/api/signup/start', async (req, res) => {
   try {
-    if (!discordReady(res)) return;
-    const { username, password } = req.body;
+    if (!oauthConfigured()) return fail(res, 'OAUTH_NOT_CONFIGURED', 'Discord signup is being set up. Please try again later.', 503);
+    const username = String(req.body.username || '').trim().replace(/^@/, '').toLowerCase();
+    const password = req.body.password;
+    if (!/^[a-z0-9_.]{2,32}$/.test(username)) return fail(res, 'BAD_USERNAME', 'Username must be 2–32 letters, numbers, dots or underscores.');
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) return fail(res, 'BAD_PASSWORD', 'Password must be 8–128 characters.');
-    const member = await findMember(username);
-    if (!member) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
-    if (await getAccountById(member.id)) return fail(res, 'EXISTS', 'An account already exists. Use Login.');
-    pending.set(member.id, Date.now()); res.json({ ok: true });
-  } catch (e) { console.error(e); fail(res, 'SERVER', 'Could not start sign up. Try again.', 500); }
+    if (await getAccountByName(username)) return fail(res, 'USERNAME_TAKEN', 'That username is already taken. Try logging in instead.');
+
+    const state = crypto.randomBytes(32).toString('hex');
+    const passwordHash = await bcrypt.hash(password, 12);
+    oauthPending.set(state, { username, passwordHash, createdAt: Date.now() });
+    oauthStateCookie(res, state);
+
+    const params = new URLSearchParams({
+      client_id: DISCORD_CLIENT_ID,
+      redirect_uri: DISCORD_REDIRECT_URI,
+      response_type: 'code',
+      scope: 'identify guilds.members.read',
+      state
+    });
+    res.json({ ok: true, authorizeUrl: `https://discord.com/oauth2/authorize?${params.toString()}` });
+  } catch (e) {
+    console.error('Signup start failed:', e.message);
+    fail(res, 'SERVER', 'Could not start signup. Please try again.', 500);
+  }
 });
-app.post('/api/signup/complete', async (req, res) => {
+
+app.get('/auth/discord/callback', async (req, res) => {
+  const state = String(req.query.state || '');
+  const cookieState = String(req.cookies.th_oauth_state || '');
+  const pendingSignup = oauthPending.get(state);
+  const stateMatches = state.length === cookieState.length && state.length > 0 && crypto.timingSafeEqual(Buffer.from(state), Buffer.from(cookieState));
+  clearOAuthState(res);
+  if (!stateMatches || !pendingSignup || Date.now() - pendingSignup.createdAt > OAUTH_PENDING_TTL) {
+    if (state) oauthPending.delete(state);
+    return res.redirect('/login.html?error=oauth_state');
+  }
+  oauthPending.delete(state);
+
+  if (req.query.error) return res.redirect('/login.html?error=oauth_denied');
+  const code = String(req.query.code || '');
+  if (!code || !oauthConfigured()) return res.redirect('/login.html?error=oauth_failed');
+
   try {
-    if (!discordReady(res)) return;
-    const { username, password } = req.body;
-    if (typeof password !== 'string' || password.length < 8 || password.length > 128) return fail(res, 'BAD_PASSWORD', 'Password must be 8–128 characters.');
-    const found = await findMember(username);
-    if (!found) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
-    if (await getAccountById(found.id)) return fail(res, 'EXISTS', 'An account already exists. Use Login.');
-    const since = pending.get(found.id);
-    if (!since) return fail(res, 'NO_START', 'Sign-up session expired. Start again.');
-    if (!(await hasSentVerifyMessage(found.id, since))) return fail(res, 'NO_MESSAGE', `Send "${VERIFY_PHRASE}" in the verification channel, then try again.`);
-    const member = await found.guild.members.fetch({ user: found.id, force: true });
-    if (!member.roles.cache.has(VERIFIED_ROLE_ID)) return fail(res, 'NO_ROLE', "You don't have the verified role yet. Verify in the Discord server to get it, then try again.");
-    const user = { discord_id: member.id, username: member.user.username.toLowerCase(), password_hash: await bcrypt.hash(password, 12), created_at: new Date().toISOString() };
+    const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: DISCORD_CLIENT_ID,
+        client_secret: DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: DISCORD_REDIRECT_URI
+      })
+    });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.access_token) throw new Error('Discord token exchange failed');
+
+    const discordUser = await discordApi('/users/@me', tokenData.access_token);
+    let member;
+    try {
+      member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, tokenData.access_token);
+    } catch (memberError) {
+      if (memberError.status === 404) return res.redirect('/login.html?error=discord_role');
+      throw memberError;
+    }
+    if (!discordUser.id || !Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) {
+      return res.redirect('/login.html?error=discord_role');
+    }
+
+    const existingByDiscord = await getAccountById(discordUser.id);
+    if (existingByDiscord) return res.redirect('/login.html?error=account_exists');
+    const existingByName = await getAccountByName(pendingSignup.username);
+    if (existingByName) return res.redirect('/login.html?error=username_taken');
+
+    const user = {
+      discord_id: discordUser.id,
+      username: pendingSignup.username,
+      password_hash: pendingSignup.passwordHash,
+      created_at: new Date().toISOString()
+    };
     await saveAccount(user);
-    await dbRequest('account_preferences', { method: 'POST', query: 'on_conflict=discord_id', body: { discord_id: member.id }, prefer: 'resolution=ignore-duplicates,return=minimal' });
-    pending.delete(member.id); setSession(res, user); res.json({ ok: true });
-  } catch (e) { console.error(e); fail(res, 'SERVER', 'Verification failed on our side. Try again shortly.', 500); }
+    await dbRequest('account_preferences', {
+      method: 'POST', query: 'on_conflict=discord_id',
+      body: { discord_id: discordUser.id },
+      prefer: 'resolution=ignore-duplicates,return=minimal'
+    });
+    setSession(res, user);
+    res.redirect('/');
+  } catch (e) {
+    console.error('Discord OAuth callback failed:', e.message);
+    res.redirect('/login.html?error=oauth_failed');
+  }
 });
+
 app.post('/api/login', async (req, res) => {
   try {
     const user = await getAccountByName(req.body.username);
