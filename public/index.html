@@ -288,6 +288,9 @@ button, input { font: inherit; }
   scrollbar-width: thin;
   cursor: pointer;
   transition: border-color 0.15s;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .codebox:hover { border-color: var(--line); }
 
@@ -947,6 +950,9 @@ function render() {
       saveFavorites();
       render();
     });
+    ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart'].forEach(ev =>
+      card.querySelector('.codebox').addEventListener(ev, e => e.preventDefault())
+    );
     card.querySelector('.copy').addEventListener('click', e => runWithActionGate(e.currentTarget, () => copyText(s.code)));
     card.querySelector('.codebox').addEventListener('dblclick', e => runWithActionGate(e.currentTarget, () => copyText(s.code)));
     card.querySelector('.download').addEventListener('click', e => runWithActionGate(e.currentTarget, () => {
@@ -990,6 +996,12 @@ document.getElementById('randomBtn').addEventListener('click', () => {
   document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('active', x.dataset.filter === 'All'));
   render();
   notify('Random pick: ' + s.name);
+});
+
+document.addEventListener('copy', e => {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return;
+  if ([...document.querySelectorAll('.codebox')].some(b => sel.containsNode(b, true))) e.preventDefault();
 });
 
 const settingsModal = document.getElementById('settingsModal');
