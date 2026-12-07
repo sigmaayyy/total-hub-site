@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050907">
+<title>Total Hub — Login / Sign up</title>
+<link rel="icon" type="image/png" sizes="512x512" href="assets/totalhub-logo.png">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+  color-scheme: dark;
+  --bg: #030706;
+  --panel: #0a1210;
+  --line: #143528;
+  --line-soft: #0d241c;
+  --text: #f0fdf6;
+  --muted: #7a9e8c;
+  --green: #00f5a0;
+  --green2: #00c87a;
+  --red: #ff4d5e;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, #062a1c 0%, transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 50%, #041810 0%, transparent 50%),
+    var(--bg);
+  color: var(--text);
+  font: 14px/1.5 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+button, input { font: inherit; }
+
+.topbar {
+  height: 64px;
+  border-bottom: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  padding: 0 clamp(16px, 3.5vw, 48px);
+  background: rgba(3, 7, 6, 0.85);
+  backdrop-filter: blur(16px);
+}
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--text); text-decoration: none;
+  font-size: 20px; font-weight: 900; letter-spacing: -0.6px;
+}
+.logo img { width: 42px; height: 42px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.logo span { color: var(--green); }
+
+main { flex: 1; display: grid; place-items: center; padding: 32px 16px 64px; }
+
+.card {
+  width: min(440px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(10,20,16,.97), rgba(6,12,10,.99));
+  padding: 28px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5), 0 0 40px rgba(0,245,160,.05);
+}
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  padding: 5px; margin-bottom: 24px;
+  border: 1px solid var(--line-soft); border-radius: 12px; background: #060e0b;
+}
+.tab {
+  border: 0; border-radius: 8px; padding: 10px;
+  background: transparent; color: var(--muted);
+  font-weight: 700; cursor: pointer; transition: all .15s;
+}
+.tab.active { background: var(--green); color: #002416; }
+
+h1 { font-size: 22px; font-weight: 800; letter-spacing: -.5px; margin-bottom: 6px; }
+.sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+
+label { display: block; margin-bottom: 14px; }
+label span { display: block; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 6px; }
+input {
+  width: 100%; background: #060e0b; border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px 14px; color: var(--text); outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(0,245,160,.08); }
+input::placeholder { color: #466657; }
+
+.btn {
+  width: 100%; border: 1px solid var(--green); border-radius: 10px;
+  padding: 12px; background: var(--green); color: #002416;
+  font-weight: 800; cursor: pointer; transition: filter .15s, opacity .15s;
+  text-align: center; text-decoration: none; display: block;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .55; cursor: wait; }
+.btn.ghost { background: transparent; color: var(--green); border-color: rgba(0,200,122,.45); }
+.btn.ghost:hover { background: rgba(0,245,160,.08); }
+.btn.discord { background: #5865f2; border-color: #5865f2; color: #fff; }
+.btn.joined { background: #19c37d; border-color: #19c37d; color: #00160c; }
+.btn + .btn { margin-top: 10px; }
+
+.alert {
+  display: none; margin-bottom: 14px; padding: 11px 14px;
+  border-radius: 10px; font-size: 13px; font-weight: 600;
+}
+.alert.show { display: block; }
+.alert.red { background: rgba(255,77,94,.1); border: 1px solid rgba(255,77,94,.5); color: #ff8a96; }
+.alert.green { background: rgba(0,245,160,.08); border: 1px solid rgba(0,245,160,.35); color: var(--green); }
+
+.hidden { display: none !important; }
+
+.check-list { list-style: none; margin: 4px 0 18px; }
+.check-list li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 14px; margin-bottom: 8px;
+  border: 1px solid var(--line-soft); border-radius: 10px; background: #060e0b;
+  color: var(--muted); font-size: 13px;
+}
+.check-list li b { color: var(--text); }
+.check-list .dot {
+  flex: 0 0 18px; height: 18px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; font-weight: 900;
+  border: 1px solid var(--line); color: transparent;
+}
+.check-list li.ok .dot { background: var(--green); border-color: var(--green); color: #002416; }
+.check-list li.bad .dot { background: var(--red); border-color: var(--red); color: #fff; }
+code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; color: var(--green); font-size: 12.5px; }
+
+.back { margin-top: 14px; text-align: center; }
+.back button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12.5px; }
+.back button:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="logo" href="./"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
+</header>
+
+<main>
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="login">Login</button>
+      <button class="tab" data-tab="signup">Sign up</button>
+    </div>
+
+    <!-- LOGIN -->
+    <section id="loginPanel">
+      <h1>Welcome back</h1>
+      <p class="sub">Log in with your Discord username and password.</p>
+      <div class="alert red" id="loginErr"></div>
+      <form id="loginForm">
+        <label><span>Discord username</span><input id="loginUser" autocomplete="username" placeholder="e.g. total" required></label>
+        <label><span>Password</span><input id="loginPass" type="password" autocomplete="current-password" placeholder="Your password" required></label>
+        <button class="btn" type="submit">Log in</button>
+      </form>
+    </section>
+
+    <!-- SIGN UP -->
+    <section id="signupPanel" class="hidden">
+
+      <!-- Step 1: details -->
+      <div id="step1">
+        <h1>Create your account</h1>
+        <p class="sub">Enter your Discord username and the password you want.</p>
+        <div class="alert red" id="s1Err"></div>
+        <form id="s1Form">
+          <label><span>Discord username</span><input id="suUser" autocomplete="username" placeholder="e.g. total" required></label>
+          <label><span>Password</span><input id="suPass" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
+          <label><span>Confirm password</span><input id="suPass2" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat password" required></label>
+          <button class="btn" type="submit">Continue</button>
+        </form>
+      </div>
+
+      <!-- Step 2: not in server -->
+      <div id="step2" class="hidden">
+        <h1>Join the Discord</h1>
+        <p class="sub">We couldn't find <b id="s2Name"></b> in our server. Join it first, then come back.</p>
+        <div class="alert red" id="s2Err">You still haven't joined the discord.</div>
+        <a class="btn discord" href="https://discord.gg/FSkhEtBnaP" target="_blank" rel="noopener">Join the Discord server</a>
+        <button class="btn joined" id="joinedBtn" type="button">I have joined the discord</button>
+        <div class="back"><button type="button" data-back="step1">← Change username</button></div>
+      </div>
+
+      <!-- Step 3: in server, choose -->
+      <div id="step3" class="hidden">
+        <h1>You're in the server ✓</h1>
+        <p class="sub">Nice, <b id="s3Name"></b>. What would you like to do?</p>
+        <div class="alert red" id="s3Err"></div>
+        <button class="btn" id="chooseSignup" type="button">Sign up</button>
+        <button class="btn ghost" id="chooseLogin" type="button">Login</button>
+      </div>
+
+      <!-- Step 4: verification -->
+      <div id="step4" class="hidden">
+        <h1>Verify your account</h1>
+        <p class="sub">Send <code>website verify</code> in the verification channel on Discord, then press the button below.</p>
+        <div class="alert red" id="s4Err"></div>
+        <ul class="check-list">
+          <li id="chkMsg"><span class="dot">✓</span><span>Send <b>website verify</b> in the channel</span></li>
+          <li id="chkRole"><span class="dot">✓</span><span>Have the <b>verified role</b> in the server</span></li>
+        </ul>
+        <a class="btn discord" id="channelLink" href="#" target="_blank" rel="noopener">Open the verification channel</a>
+        <button class="btn" id="verifyBtn" type="button">Verify &amp; create account</button>
+        <div class="back"><button type="button" data-back="step3">← Back</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+'use strict';
+const GUILD_ID = '1379886523515928677';
+const CHANNEL_ID = '1579194858390687784';
+
+const $ = id => document.getElementById(id);
+
+async function api(path, body) {
+  try {
+    const res = await fetch('/api' + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(body || {})
+    });
+    return await res.json();
+  } catch {
+    return { ok: false, message: 'Could not reach the server. Try again.' };
+  }
+}
+function showErr(el, msg) { el.textContent = msg; el.classList.add('show'); }
+function clearErr(el) { el.classList.remove('show'); }
+function busy(btn, on) { btn.disabled = on; }
+
+/* Tabs */
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  $('loginPanel').classList.toggle('hidden', name !== 'login');
+  $('signupPanel').classList.toggle('hidden', name !== 'signup');
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+if (location.hash === '#signup') switchTab('signup');
+
+/* Login */
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  clearErr($('loginErr'));
+  const btn = e.submitter; busy(btn, true);
+  const r = await api('/login', { username: $('loginUser').value, password: $('loginPass').value });
+  busy(btn, false);
+  if (r.ok) location.href = './';
+  else showErr($('loginErr'), r.message || 'Login failed.');
+});
+
+/* Sign up steps */
+const steps = ['step1', 'step2', 'step3', 'step4'];
+function goStep(id) { steps.forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => goStep(b.dataset.back)));
+
+let creds = { username: '', password: '' };
+
+async function checkMembership(errEl) {
+  const r = await api('/signup/check', { username: creds.username });
+  if (!r.ok) { showErr(errEl, r.message || 'Something went wrong.'); return null; }
+  return r;
+}
+
+/* Step 1 */
+$('s1Form').addEventListener('submit', async e => {
+  e.preventDefault();
+  clearErr($('s1Err'));
+  const pass = $('suPass').value;
+  if (pass.length < 8) return showErr($('s1Err'), 'Password must be at least 8 characters.');
+  if (pass !== $('suPass2').value) return showErr($('s1Err'), 'Passwords do not match.');
+  creds = { username: $('suUser').value.trim().replace(/^@/, ''), password: pass };
+  const btn = e.submitter; busy(btn, true);
+  const r = await checkMembership($('s1Err'));
+  busy(btn, false);
+  if (!r) return;
+  if (r.accountExists) return showErr($('s1Err'), 'An account already exists for that user. Use the Login tab.');
+  $('s2Name').textContent = $('s3Name').textContent = creds.username;
+  if (r.inGuild) goStep('step3');
+  else { clearErr($('s2Err')); goStep('step2'); }
+});
+
+/* Step 2: "I have joined the discord" */
+$('joinedBtn').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  clearErr($('s2Err'));
+  busy(btn, true);
+  const r = await checkMembership($('s2Err'));
+  busy(btn, false);
+  if (!r) return;
+  if (r.inGuild) goStep('step3');
+  else showErr($('s2Err'), "You still haven't joined the discord.");
+});
+
+/* Step 3 */
+$('chooseLogin').addEventListener('click', () => {
+  $('loginUser').value = creds.username;
+  switchTab('login');
+  goStep('step1');
+});
+$('chooseSignup').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  clearErr($('s3Err'));
+  busy(btn, true);
+  const r = await api('/signup/start', creds);
+  busy(btn, false);
+  if (!r.ok) return showErr($('s3Err'), r.message || 'Could not start sign up.');
+  $('channelLink').href = `https://discord.com/channels/${GUILD_ID}/${CHANNEL_ID}`;
+  setCheck('chkMsg', null); setCheck('chkRole', null);
+  clearErr($('s4Err'));
+  goStep('step4');
+});
+
+/* Step 4 */
+function setCheck(id, ok) {
+  const li = $(id);
+  li.classList.toggle('ok', ok === true);
+  li.classList.toggle('bad', ok === false);
+  li.querySelector('.dot').textContent = ok === false ? '✕' : '✓';
+}
+$('verifyBtn').addEventListener('click', async e => {
+  const btn = e.currentTarget;
+  clearErr($('s4Err'));
+  busy(btn, true);
+  const r = await api('/signup/complete', creds);
+  busy(btn, false);
+  if (r.ok) { location.href = './'; return; }
+
+  if (r.code === 'NOT_IN_GUILD') { goStep('step2'); showErr($('s2Err'), "You still haven't joined the discord."); return; }
+  if (r.code === 'NO_MESSAGE') { setCheck('chkMsg', false); setCheck('chkRole', null); }
+  else if (r.code === 'NO_ROLE') { setCheck('chkMsg', true); setCheck('chkRole', false); }
+  showErr($('s4Err'), r.message || 'Verification failed.');
+});
+</script>
+</body>
+</html>
