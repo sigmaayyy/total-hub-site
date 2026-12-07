@@ -430,10 +430,26 @@ button, input { font: inherit; }
 
 .settingsmodal {
   width: min(380px, 100%);
+  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   background: #080f0c;
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--green2) transparent;
+}
+
+.settingsmodal::-webkit-scrollbar {
+  width: 6px;
+}
+
+.settingsmodal::-webkit-scrollbar-thumb {
+  background: var(--green2);
+  border-radius: 10px;
 }
 .setting-section { margin-top: 18px; }
 .setting-label {
