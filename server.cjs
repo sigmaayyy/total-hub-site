@@ -19,7 +19,7 @@ const {
   VERIFY_PHRASE = 'website verify', PORT = 3000, NODE_ENV
 } = process.env;
 
-if (!DISCORD_BOT_TOKEN || !JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+if (!JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error('Missing required environment settings. Check .env.example.');
   process.exit(1);
 }
@@ -64,8 +64,20 @@ const client = new Client({ intents: [
   GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers,
   GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent
 ] });
-client.once('ready', () => console.log(`Discord bot ready as ${client.user.tag}`));
-client.login(DISCORD_BOT_TOKEN);
+client.once('ready', () => console.log(`Discord verification connection ready as ${client.user.tag}`));
+client.on('error', err => console.error('Discord connection error:', err.message));
+if (DISCORD_BOT_TOKEN) {
+  client.login(DISCORD_BOT_TOKEN).catch(err => {
+    console.error('Discord verification is unavailable; website and existing-account login will remain online:', err.message);
+  });
+} else {
+  console.warn('DISCORD_TOKEN is not set. Website and existing-account login will run; new signups will be temporarily unavailable.');
+}
+function discordReady(res) {
+  if (client.isReady()) return true;
+  fail(res, 'DISCORD_UNAVAILABLE', 'Discord verification is temporarily unavailable. Please try signing up again later.', 503);
+  return false;
+}
 async function findMember(rawName) {
   const name = String(rawName || '').trim().replace(/^@/, '').toLowerCase();
   if (!/^[a-z0-9_.]{2,32}$/.test(name)) return null;
@@ -123,6 +135,7 @@ setInterval(() => { const now = Date.now(); for (const [id, t] of pending) if (n
 
 app.post('/api/signup/check', async (req, res) => {
   try {
+    if (!discordReady(res)) return;
     const member = await findMember(req.body.username);
     if (!member) return res.json({ ok: true, inGuild: false });
     const exists = !!(await getAccountById(member.id));
@@ -131,6 +144,7 @@ app.post('/api/signup/check', async (req, res) => {
 });
 app.post('/api/signup/start', async (req, res) => {
   try {
+    if (!discordReady(res)) return;
     const { username, password } = req.body;
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) return fail(res, 'BAD_PASSWORD', 'Password must be 8–128 characters.');
     const member = await findMember(username);
@@ -141,6 +155,7 @@ app.post('/api/signup/start', async (req, res) => {
 });
 app.post('/api/signup/complete', async (req, res) => {
   try {
+    if (!discordReady(res)) return;
     const { username, password } = req.body;
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) return fail(res, 'BAD_PASSWORD', 'Password must be 8–128 characters.');
     const found = await findMember(username);
