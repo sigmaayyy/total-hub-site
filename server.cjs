@@ -54,8 +54,100 @@ async function getAccountByName(username) {
   const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at&username=eq.${esc(name)}&limit=1` });
   return rows?.[0] || null;
 }
+
 async function saveAccount(account) {
   return dbRequest('accounts', { method: 'POST', query: 'on_conflict=discord_id', body: account, prefer: 'resolution=merge-duplicates,return=minimal' });
+}
+
+/* Discord token + membership helpers (stored under account_preferences.preferences._discord). */
+async function getPrefRow(discordId) {
+  const rows = await dbRequest('account_preferences', { query: `select=preferences,favorites&discord_id=eq.${esc(discordId)}&limit=1` });
+  return rows?.[0] || null;
+}
+async function mergePreferences(discordId, patch) {
+  const row = await getPrefRow(discordId);
+  const preferences = { ...(row?.preferences || {}), ...patch };
+  await dbRequest('account_preferences', {
+    method: 'POST', query: 'on_conflict=discord_id',
+    body: { discord_id: discordId, preferences, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=minimal'
+  });
+  return preferences;
+}
+async function saveDiscordAuth(discordId, tokenData, extra = {}) {
+  const row = await getPrefRow(discordId);
+  const prev = row?.preferences?._discord || {};
+  const expiresIn = Number(tokenData.expires_in || 604800);
+  const _discord = {
+    access_token: tokenData.access_token,
+    refresh_token: tokenData.refresh_token || prev.refresh_token || null,
+    expires_at: Date.now() + expiresIn * 1000 - 60_000,
+    left_at: extra.left_at !== undefined ? extra.left_at : (prev.left_at || null)
+  };
+  const preferences = { ...(row?.preferences || {}), _discord };
+  if (extra.clearLeft) _discord.left_at = null;
+  preferences._discord = _discord;
+  await dbRequest('account_preferences', {
+    method: 'POST', query: 'on_conflict=discord_id',
+    body: { discord_id: discordId, preferences, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=minimal'
+  });
+  return _discord;
+}
+async function getValidAccessToken(discordId) {
+  const row = await getPrefRow(discordId);
+  const d = row?.preferences?._discord;
+  if (!d?.access_token && !d?.refresh_token) return null;
+  if (d.access_token && d.expires_at && Date.now() < d.expires_at) return d.access_token;
+  if (!d.refresh_token || !oauthConfigured()) return null;
+  try {
+    const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: DISCORD_CLIENT_ID,
+        client_secret: DISCORD_CLIENT_SECRET,
+        grant_type: 'refresh_token',
+        refresh_token: d.refresh_token
+      })
+    });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.access_token) return null;
+    await saveDiscordAuth(discordId, tokenData);
+    return tokenData.access_token;
+  } catch (e) {
+    console.error('Discord token refresh failed:', e.message);
+    return null;
+  }
+}
+/** @returns {{ checked: boolean, inGuild: boolean|null, hasRole: boolean|null, leftAt: string|null }} */
+async function checkGuildMembership(discordId) {
+  const token = await getValidAccessToken(discordId);
+  const row = await getPrefRow(discordId);
+  const leftAt = row?.preferences?._discord?.left_at || null;
+  if (!token) return { checked: false, inGuild: null, hasRole: null, leftAt };
+  try {
+    const member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, token);
+    const hasRole = Array.isArray(member.roles) && member.roles.includes(VERIFIED_ROLE_ID);
+    if (leftAt) await saveDiscordAuth(discordId, { access_token: token, expires_in: 3600 }, { clearLeft: true });
+    return { checked: true, inGuild: true, hasRole, leftAt: null };
+  } catch (e) {
+    if (e.status === 404) {
+      const when = leftAt || new Date().toISOString();
+      if (!leftAt) {
+        const row2 = await getPrefRow(discordId);
+        const d = { ...(row2?.preferences?._discord || {}), left_at: when };
+        await mergePreferences(discordId, { _discord: d });
+      }
+      return { checked: true, inGuild: false, hasRole: false, leftAt: when };
+    }
+    console.error('Membership check failed:', e.message);
+    return { checked: false, inGuild: null, hasRole: null, leftAt };
+  }
+}
+function daysSince(iso) {
+  if (!iso) return 0;
+  return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
 }
 
 /* Discord OAuth2 signup. No bot token, Gateway connection, or discord.js runtime is used. */
@@ -143,7 +235,7 @@ app.post('/api/signup/start', async (req, res) => {
 
     const state = crypto.randomBytes(32).toString('hex');
     const passwordHash = await bcrypt.hash(password, 12);
-    oauthPending.set(state, { username, passwordHash, createdAt: Date.now() });
+    oauthPending.set(state, { type: 'signup', username, passwordHash, createdAt: Date.now() });
     oauthStateCookie(res, state);
 
     const params = new URLSearchParams({
@@ -163,18 +255,18 @@ app.post('/api/signup/start', async (req, res) => {
 app.get('/auth/discord/callback', async (req, res) => {
   const state = String(req.query.state || '');
   const cookieState = String(req.cookies.th_oauth_state || '');
-  const pendingSignup = oauthPending.get(state);
+  const pending = oauthPending.get(state);
   const stateMatches = state.length === cookieState.length && state.length > 0 && crypto.timingSafeEqual(Buffer.from(state), Buffer.from(cookieState));
   clearOAuthState(res);
-  if (!stateMatches || !pendingSignup || Date.now() - pendingSignup.createdAt > OAUTH_PENDING_TTL) {
+  if (!stateMatches || !pending || Date.now() - pending.createdAt > OAUTH_PENDING_TTL) {
     if (state) oauthPending.delete(state);
     return res.redirect('/login.html?error=oauth_state');
   }
   oauthPending.delete(state);
 
-  if (req.query.error) return res.redirect('/login.html?error=oauth_denied');
+  if (req.query.error) return res.redirect(pending.type === 'reverify' ? '/?error=oauth_denied' : '/login.html?error=oauth_denied');
   const code = String(req.query.code || '');
-  if (!code || !oauthConfigured()) return res.redirect('/login.html?error=oauth_failed');
+  if (!code || !oauthConfigured()) return res.redirect(pending.type === 'reverify' ? '/?error=oauth_failed' : '/login.html?error=oauth_failed');
 
   try {
     const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
@@ -196,35 +288,50 @@ app.get('/auth/discord/callback', async (req, res) => {
     try {
       member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, tokenData.access_token);
     } catch (memberError) {
-      if (memberError.status === 404) return res.redirect('/login.html?error=discord_role');
+      if (memberError.status === 404) {
+        return res.redirect(pending.type === 'reverify' ? '/?error=discord_role' : '/login.html?error=discord_role');
+      }
       throw memberError;
     }
     if (!discordUser.id || !Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) {
-      return res.redirect('/login.html?error=discord_role');
+      return res.redirect(pending.type === 'reverify' ? '/?error=discord_role' : '/login.html?error=discord_role');
     }
 
+    /* Re-verify flow for existing logged-in users who left and rejoined */
+    if (pending.type === 'reverify') {
+      if (String(discordUser.id) !== String(pending.discordId)) {
+        return res.redirect('/?error=discord_mismatch');
+      }
+      await saveDiscordAuth(discordUser.id, tokenData, { clearLeft: true });
+      const user = await getAccountById(discordUser.id);
+      if (user) setSession(res, user);
+      return res.redirect('/?reverified=1');
+    }
+
+    /* Normal signup */
     const existingByDiscord = await getAccountById(discordUser.id);
     if (existingByDiscord) return res.redirect('/login.html?error=account_exists');
-    const existingByName = await getAccountByName(pendingSignup.username);
+    const existingByName = await getAccountByName(pending.username);
     if (existingByName) return res.redirect('/login.html?error=username_taken');
 
     const user = {
       discord_id: discordUser.id,
-      username: pendingSignup.username,
-      password_hash: pendingSignup.passwordHash,
+      username: pending.username,
+      password_hash: pending.passwordHash,
       created_at: new Date().toISOString()
     };
     await saveAccount(user);
     await dbRequest('account_preferences', {
       method: 'POST', query: 'on_conflict=discord_id',
-      body: { discord_id: discordUser.id },
+      body: { discord_id: discordUser.id, preferences: {} },
       prefer: 'resolution=ignore-duplicates,return=minimal'
     });
+    await saveDiscordAuth(discordUser.id, tokenData, { clearLeft: true });
     setSession(res, user);
     res.redirect('/');
   } catch (e) {
     console.error('Discord OAuth callback failed:', e.message);
-    res.redirect('/login.html?error=oauth_failed');
+    res.redirect(pending?.type === 'reverify' ? '/?error=oauth_failed' : '/login.html?error=oauth_failed');
   }
 });
 
@@ -242,18 +349,65 @@ app.get('/api/me', async (req, res) => {
     const user = await getAccountById(p.id);
     const changedAt = user?.updated_at ? Math.floor(new Date(user.updated_at).getTime() / 1000) : 0;
     if (!user || (p.iat || 0) < changedAt) return res.json({ ok: false });
-    res.json({ ok: true, username: user.username, discordId: user.discord_id, createdAt: user.created_at });
+
+    const membership = await checkGuildMembership(user.discord_id);
+    /* Auto-delete after 30 days outside the server */
+    if (membership.checked && membership.inGuild === false && membership.leftAt && daysSince(membership.leftAt) >= 30) {
+      try {
+        await dbRequest('accounts', { method: 'DELETE', query: `discord_id=eq.${esc(user.discord_id)}` });
+      } catch (e) { console.error('Auto-delete failed:', e.message); }
+      res.clearCookie('th_session');
+      return res.json({ ok: false, deleted: true, message: 'Account removed after 30 days outside the Discord server.' });
+    }
+
+    res.json({
+      ok: true,
+      username: user.username,
+      discordId: user.discord_id,
+      createdAt: user.created_at,
+      leftServer: membership.checked && membership.inGuild === false,
+      needsDiscordLink: !membership.checked,
+      hasVerifiedRole: membership.hasRole === true,
+      leftAt: membership.leftAt
+    });
   } catch { res.json({ ok: false }); }
+});
+
+/* Start Discord re-verify for logged-in users (after leaving/rejoining the server). */
+app.post('/api/reverify/start', requireUser, async (req, res) => {
+  try {
+    if (!oauthConfigured()) return fail(res, 'OAUTH_NOT_CONFIGURED', 'Discord verification is being set up. Please try again later.', 503);
+    const state = crypto.randomBytes(32).toString('hex');
+    oauthPending.set(state, { type: 'reverify', discordId: req.session.id, createdAt: Date.now() });
+    oauthStateCookie(res, state);
+    const params = new URLSearchParams({
+      client_id: DISCORD_CLIENT_ID,
+      redirect_uri: DISCORD_REDIRECT_URI,
+      response_type: 'code',
+      scope: 'identify guilds.members.read',
+      state
+    });
+    res.json({ ok: true, authorizeUrl: `https://discord.com/oauth2/authorize?${params.toString()}` });
+  } catch (e) {
+    console.error('Reverify start failed:', e.message);
+    fail(res, 'SERVER', 'Could not start verification. Please try again.', 500);
+  }
 });
 app.get('/api/preferences', requireUser, async (req, res) => {
   try {
     const rows = await dbRequest('account_preferences', { query: `select=preferences,favorites&discord_id=eq.${esc(req.session.id)}&limit=1` });
-    res.json({ ok: true, preferences: rows?.[0]?.preferences || {}, favorites: rows?.[0]?.favorites || [] });
+    const preferences = { ...(rows?.[0]?.preferences || {}) };
+    delete preferences._discord; /* never send Discord tokens to the browser */
+    res.json({ ok: true, preferences, favorites: rows?.[0]?.favorites || [] });
   } catch (e) { console.error(e); fail(res, 'SERVER', 'Could not load your settings.', 500); }
 });
 app.put('/api/preferences', requireUser, async (req, res) => {
   try {
-    const preferences = req.body.preferences && typeof req.body.preferences === 'object' ? req.body.preferences : {};
+    const incoming = req.body.preferences && typeof req.body.preferences === 'object' ? req.body.preferences : {};
+    delete incoming._discord; /* clients cannot overwrite stored Discord tokens */
+    const row = await getPrefRow(req.session.id);
+    const preferences = { ...(row?.preferences || {}), ...incoming };
+    if (row?.preferences?._discord) preferences._discord = row.preferences._discord;
     const favorites = Array.isArray(req.body.favorites) ? req.body.favorites.filter(x => typeof x === 'string').slice(0, 200) : [];
     await dbRequest('account_preferences', { method: 'POST', query: 'on_conflict=discord_id', body: { discord_id: req.session.id, preferences, favorites, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates,return=minimal' });
     res.json({ ok: true });
