@@ -876,7 +876,7 @@ fetch('/api/me', { credentials: 'same-origin' })
       document.getElementById('accountSettings').style.display = 'block';
       document.getElementById('accountInfo').textContent = 'Signed in as @' + currentUserData.username + ' · Discord ID linked · Created ' + new Date(currentUserData.createdAt).toLocaleDateString();
       loadRemotePreferences();
-      if (currentUserData.leftServer) showLeftServerScreen(true);
+      if (currentUserData.leftServer || currentUserData.needsDiscordLink) showLeftServerScreen(true);
     }
     const params = new URLSearchParams(location.search);
     if (params.get('reverified') === '1') {
