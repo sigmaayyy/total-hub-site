@@ -430,6 +430,8 @@ button, input { font: inherit; }
 
 .settingsmodal {
   width: min(380px, 100%);
+  max-height: 82vh;
+  overflow-y: auto;
   background: #080f0c;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -725,18 +727,36 @@ button, input { font: inherit; }
     </div>
     <div class="setting-section" id="accountSettings" style="display:none">
       <span class="setting-label">Account</span>
-      <p class="pref-row" id="accountInfo">Loading account…</p>
-      <label class="pref-row" style="display:block">New username<input id="newUsername" maxlength="32" autocomplete="username" class="account-input"></label>
-      <label class="pref-row" style="display:block">Current password<input id="usernamePassword" type="password" autocomplete="current-password" class="account-input"></label>
+      <p class="pref-row" id="accountInfo" style="display:block;margin-bottom:14px">Loading account…</p>
+
+      <span class="setting-label">Change username</span>
+      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">New username
+        <input id="newUsername" maxlength="32" autocomplete="username" class="account-input">
+      </label>
+      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Current password
+        <input id="usernamePassword" type="password" autocomplete="current-password" class="account-input">
+      </label>
       <button class="btn" id="changeUsernameBtn" type="button">Change username</button>
-      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-      <label class="pref-row" style="display:block">Current password<input id="currentPassword" type="password" autocomplete="current-password" class="account-input"></label>
-      <label class="pref-row" style="display:block">New password<input id="newPassword" type="password" minlength="8" autocomplete="new-password" class="account-input"></label>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+
+      <span class="setting-label">Change password</span>
+      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Current password
+        <input id="currentPassword" type="password" autocomplete="current-password" class="account-input">
+      </label>
+      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">New password
+        <input id="newPassword" type="password" minlength="8" autocomplete="new-password" class="account-input">
+      </label>
       <button class="btn" id="changePasswordBtn" type="button">Change password</button>
-      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
-      <label class="pref-row" style="display:block">Confirm password to delete account<input id="deletePassword" type="password" autocomplete="current-password" class="account-input"></label>
-      <button class="btn" id="deleteAccountBtn" type="button" style="border-color:#e34b65;color:#e34b65">Delete account</button>
-      <p class="setting-label" id="accountMessage" aria-live="polite"></p>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+
+      <span class="setting-label">Delete account</span>
+      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Confirm password to delete account
+        <input id="deletePassword" type="password" autocomplete="current-password" class="account-input">
+      </label>
+      <button class="btn" id="deleteAccountBtn" type="button">Delete account</button>
+      <p class="setting-label" id="accountMessage" aria-live="polite" style="margin-top:12px"></p>
     </div>
   </section>
 </div>
