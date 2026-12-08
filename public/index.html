@@ -288,6 +288,10 @@ button, input { font: inherit; }
   scrollbar-width: thin;
   cursor: pointer;
   transition: border-color 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
 }
 .codebox:hover { border-color: var(--line); }
 
@@ -727,36 +731,18 @@ button, input { font: inherit; }
     </div>
     <div class="setting-section" id="accountSettings" style="display:none">
       <span class="setting-label">Account</span>
-      <p class="pref-row" id="accountInfo" style="display:block;margin-bottom:14px">Loading account…</p>
-
-      <span class="setting-label">Change username</span>
-      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">New username
-        <input id="newUsername" maxlength="32" autocomplete="username" class="account-input">
-      </label>
-      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Current password
-        <input id="usernamePassword" type="password" autocomplete="current-password" class="account-input">
-      </label>
+      <p class="pref-row" id="accountInfo">Loading account…</p>
+      <label class="pref-row" style="display:block">New username<input id="newUsername" maxlength="32" autocomplete="username" class="account-input"></label>
+      <label class="pref-row" style="display:block">Current password<input id="usernamePassword" type="password" autocomplete="current-password" class="account-input"></label>
       <button class="btn" id="changeUsernameBtn" type="button">Change username</button>
-
-      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-
-      <span class="setting-label">Change password</span>
-      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Current password
-        <input id="currentPassword" type="password" autocomplete="current-password" class="account-input">
-      </label>
-      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">New password
-        <input id="newPassword" type="password" minlength="8" autocomplete="new-password" class="account-input">
-      </label>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <label class="pref-row" style="display:block">Current password<input id="currentPassword" type="password" autocomplete="current-password" class="account-input"></label>
+      <label class="pref-row" style="display:block">New password<input id="newPassword" type="password" minlength="8" autocomplete="new-password" class="account-input"></label>
       <button class="btn" id="changePasswordBtn" type="button">Change password</button>
-
-      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-
-      <span class="setting-label">Delete account</span>
-      <label style="display:block;margin-bottom:10px;color:var(--muted);font-size:12.5px;font-weight:600">Confirm password to delete account
-        <input id="deletePassword" type="password" autocomplete="current-password" class="account-input">
-      </label>
-      <button class="btn" id="deleteAccountBtn" type="button">Delete account</button>
-      <p class="setting-label" id="accountMessage" aria-live="polite" style="margin-top:12px"></p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <label class="pref-row" style="display:block">Confirm password to delete account<input id="deletePassword" type="password" autocomplete="current-password" class="account-input"></label>
+      <button class="btn" id="deleteAccountBtn" type="button" style="border-color:#e34b65;color:#e34b65">Delete account</button>
+      <p class="setting-label" id="accountMessage" aria-live="polite"></p>
     </div>
   </section>
 </div>
@@ -872,6 +858,14 @@ authBtn.addEventListener('click', async e => {
   updateAuthUI();
   notify('Logged out');
 });
+function showLeftServerScreen(show) {
+  const el = document.getElementById('leftServerScreen');
+  if (!el) return;
+  el.style.display = show ? 'flex' : 'none';
+  document.documentElement.style.overflow = show ? 'hidden' : '';
+  document.body.style.overflow = show ? 'hidden' : '';
+}
+
 fetch('/api/me', { credentials: 'same-origin' })
   .then(r => r.json())
   .then(r => {
@@ -882,9 +876,35 @@ fetch('/api/me', { credentials: 'same-origin' })
       document.getElementById('accountSettings').style.display = 'block';
       document.getElementById('accountInfo').textContent = 'Signed in as @' + currentUserData.username + ' · Discord ID linked · Created ' + new Date(currentUserData.createdAt).toLocaleDateString();
       loadRemotePreferences();
+      if (currentUserData.leftServer) showLeftServerScreen(true);
+    }
+    const params = new URLSearchParams(location.search);
+    if (params.get('reverified') === '1') {
+      notify('Discord re-verified — welcome back!');
+      history.replaceState({}, '', location.pathname);
+    } else if (params.get('error') === 'discord_role') {
+      notify('Rejoin the server, say website verify, and get the verified role first.');
+      history.replaceState({}, '', location.pathname);
+      showLeftServerScreen(true);
+    } else if (params.get('error') === 'discord_mismatch') {
+      notify('Use the same Discord account linked to this Total Hub account.');
+      history.replaceState({}, '', location.pathname);
     }
   })
   .catch(() => {});
+
+document.getElementById('reverifyBtn')?.addEventListener('click', async () => {
+  try {
+    const r = await fetch('/api/reverify/start', { method: 'POST', credentials: 'same-origin' }).then(x => x.json());
+    if (!r.ok || !r.authorizeUrl) {
+      notify(r.message || 'Could not start re-verify. Try logging in again.');
+      return;
+    }
+    location.href = r.authorizeUrl;
+  } catch (e) {
+    notify('Could not reach the server.');
+  }
+});
 
 function runWithActionGate(control, action) {
   if (!currentUser) {
