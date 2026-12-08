@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="assets/totalhub-logo.png">
 
 <!-- Adsterra Popunder -->
-<script data-cfasync="false" src="https://abscloud.org/1/2d6b2ceb2c6f5278f2a8ae569afe420a" onerror="window.__adsPopFail=1"></script>
+<script data-cfasync="false" src="https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723" onerror="window.__adsPopFail=1"></script>
 
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -288,9 +288,6 @@ button, input { font: inherit; }
   scrollbar-width: thin;
   cursor: pointer;
   transition: border-color 0.15s;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 .codebox:hover { border-color: var(--line); }
 
@@ -433,26 +430,10 @@ button, input { font: inherit; }
 
 .settingsmodal {
   width: min(380px, 100%);
-  max-height: calc(100vh - 40px);
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
   background: #080f0c;
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 22px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--green2) transparent;
-}
-
-.settingsmodal::-webkit-scrollbar {
-  width: 6px;
-}
-
-.settingsmodal::-webkit-scrollbar-thumb {
-  background: var(--green2);
-  border-radius: 10px;
 }
 .setting-section { margin-top: 18px; }
 .setting-label {
@@ -659,7 +640,16 @@ button, input { font: inherit; }
   </div>
 </div>
 
-
+<div id="leftServerScreen" role="dialog" aria-modal="true" aria-labelledby="leftServerTitle" style="display:none;position:fixed;inset:0;z-index:999998;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse 75% 55% at 50% 0%,rgba(0,245,160,.12),transparent 65%),rgba(2,6,5,.97);backdrop-filter:blur(18px)">
+  <div class="adblock-card">
+    <div class="adblock-icon" aria-hidden="true">👋</div>
+    <h2 id="leftServerTitle">Hey there! What happened?</h2>
+    <p>Our systems have detected that you've left the Discord server. If you don't join back in 30 days, your account will be automatically deleted. Please click the green button to verify you've joined back into the server, and complete the steps on the next page.</p>
+    <a class="adblock-refresh" href="https://discord.com/invite/FSkhEtBnaP" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:10px">Join Discord server</a>
+    <button class="adblock-refresh" type="button" id="reverifyBtn" style="background:transparent;color:var(--green)">I've joined back — re-verify</button>
+    <span class="adblock-note">You must rejoin, say <strong>website verify</strong> in the verify channel, and have the verified role.</span>
+  </div>
+</div>
 
 <header class="topbar">
   <a class="logo" href="./" aria-label="Total Hub Home"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
@@ -754,7 +744,7 @@ button, input { font: inherit; }
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- Adsterra Social Bar -->
-<script data-cfasync="false" src="https://bauval.org/14/1b5803aedd56a6b10849acc666a44ff6" onerror="window.__adsBarFail=1"></script>
+<script data-cfasync="false" src="https://bauval.org/14/5a455469ba60d887321c52b67cd9d926" onerror="window.__adsBarFail=1"></script>
 
 <script>
 'use strict';
@@ -834,7 +824,7 @@ function getShownScripts() {
   );
 }
 
-const ACTION_GATE_URL = 'https://araplhn.org/4/8cd6318dbfa3f6a8b368f31f9176b438';
+const ACTION_GATE_URL = 'https://araplhn.org/4/560e972ecd5339a08545e26af8c781d6';
 
 /* ---- Account state (set by /api/me) ---- */
 let currentUser = null;
@@ -950,9 +940,6 @@ function render() {
       saveFavorites();
       render();
     });
-    ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart'].forEach(ev =>
-      card.querySelector('.codebox').addEventListener(ev, e => e.preventDefault())
-    );
     card.querySelector('.copy').addEventListener('click', e => runWithActionGate(e.currentTarget, () => copyText(s.code)));
     card.querySelector('.codebox').addEventListener('dblclick', e => runWithActionGate(e.currentTarget, () => copyText(s.code)));
     card.querySelector('.download').addEventListener('click', e => runWithActionGate(e.currentTarget, () => {
@@ -996,12 +983,6 @@ document.getElementById('randomBtn').addEventListener('click', () => {
   document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('active', x.dataset.filter === 'All'));
   render();
   notify('Random pick: ' + s.name);
-});
-
-document.addEventListener('copy', e => {
-  const sel = window.getSelection();
-  if (!sel || sel.isCollapsed) return;
-  if ([...document.querySelectorAll('.codebox')].some(b => sel.containsNode(b, true))) e.preventDefault();
 });
 
 const settingsModal = document.getElementById('settingsModal');
