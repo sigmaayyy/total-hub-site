@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#050907">
 <title>Total Hub — Login / Sign up</title>
 <link rel="icon" type="image/png" sizes="512x512" href="assets/totalhub-logo.png">
+
+<!-- Adsterra Popunder -->
+<script data-cfasync="false" src="https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723"></script>
+<!-- Adsterra Social Bar -->
+<script data-cfasync="false" src="https://bauval.org/14/5a455469ba60d887321c52b67cd9d926"></script>
+
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
@@ -120,9 +126,9 @@ input::placeholder { color: #466657; }
 }
 .check-list li b { color: var(--text); }
 .check-list .dot {
-  flex: 0 0 18px; height: 18px; border-radius: 50%;
+  flex: 0 0 22px; height: 22px; border-radius: 50%;
   display: grid; place-items: center; font-size: 11px; font-weight: 900;
-  border: 1px solid var(--line); color: transparent;
+  border: 1px solid var(--line); color: var(--green); background: rgba(0,245,160,.08);
 }
 .check-list li.ok .dot { background: var(--green); border-color: var(--green); color: #002416; }
 .check-list li.bad .dot { background: var(--red); border-color: var(--red); color: #fff; }
@@ -161,7 +167,23 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
     <!-- SIGN UP -->
     <section id="signupPanel" class="hidden">
       <h1>Create your account</h1>
-      <p class="sub">Choose a Total Hub username and password, then connect Discord to confirm you're a member with the verified role.</p>
+      <p class="sub">Follow the steps below, then connect Discord to finish signup.</p>
+
+      <ol class="check-list" style="list-style:none">
+        <li>
+          <span class="dot">1</span>
+          <span><b>Create username &amp; password</b> — fill in the form below</span>
+        </li>
+        <li>
+          <span class="dot">2</span>
+          <span><b>Connect Discord</b> — authorise with the account in our server</span>
+        </li>
+        <li>
+          <span class="dot">3</span>
+          <span><b>Make sure to verify (steps in the discord)</b> — say <code>website verify</code> in the verify channel and get the verified role</span>
+        </li>
+      </ol>
+
       <div class="alert red" id="s1Err"></div>
       <form id="s1Form">
         <label><span>Total Hub username</span><input id="suUser" autocomplete="username" placeholder="Choose a username" minlength="2" maxlength="32" required></label>
@@ -205,7 +227,7 @@ const errors = {
   oauth_state: 'Your Discord signup session expired. Please try again.',
   oauth_denied: 'Discord authorisation was cancelled. You can try again.',
   oauth_failed: 'Discord signup could not be completed. Please try again.',
-  discord_role: 'You need to join the Total Hub Discord and obtain the verified role before signing up.',
+  discord_role: 'You need to join the Total Hub Discord, say “website verify” in the verify channel, and obtain the verified role before signing up.',
   account_exists: 'A Total Hub account is already linked to that Discord account. Please log in.',
   username_taken: 'That Total Hub username is already taken. Choose another one.'
 };
