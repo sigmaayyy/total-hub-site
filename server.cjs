@@ -12,14 +12,20 @@ const crypto = require('crypto');
 
 const {
   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_REDIRECT_URI,
+  DISCORD_TOKEN,
   JWT_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
   GUILD_ID = '1379886523515928677',
   VERIFIED_ROLE_ID = '1379886523528515635',
+  VERIFY_CHANNEL_ID = '1579194858390687784',
+  VERIFY_PHRASE = 'website verify',
+  DISCORD_INVITE = 'https://discord.gg/FSkhEtBnaP',
   PORT = 3000, NODE_ENV
 } = process.env;
+const LEAVE_GRACE_DAYS = Number(process.env.LEAVE_GRACE_DAYS) || 30;
 
-if (!JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('Missing required environment settings. Check .env.example.');
+const missingEnv = ['JWT_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'DISCORD_TOKEN'].filter(k => !process.env[k]);
+if (missingEnv.length) {
+  console.error('Missing required environment settings:', missingEnv.join(', '));
   process.exit(1);
 }
 
@@ -46,12 +52,12 @@ async function dbRequest(table, { method = 'GET', query = '', body, prefer } = {
 }
 const esc = value => encodeURIComponent(String(value));
 async function getAccountById(id) {
-  const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at,updated_at&discord_id=eq.${esc(id)}&limit=1` });
+  const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at,updated_at,left_at&discord_id=eq.${esc(id)}&limit=1` });
   return rows?.[0] || null;
 }
 async function getAccountByName(username) {
   const name = String(username || '').trim().replace(/^@/, '').toLowerCase();
-  const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at&username=eq.${esc(name)}&limit=1` });
+  const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at,left_at&username=eq.${esc(name)}&limit=1` });
   return rows?.[0] || null;
 }
 async function saveAccount(account) {
@@ -84,6 +90,112 @@ async function discordApi(pathname, accessToken) {
     throw error;
   }
   return data;
+}
+
+/* ---------- Discord bot REST (no Gateway connection needed) ---------- */
+const DISCORD_API = 'https://discord.com/api/v10';
+async function botApi(pathname, { method = 'GET' } = {}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await fetch(`${DISCORD_API}${pathname}`, { method, headers: { Authorization: `Bot ${DISCORD_TOKEN}` } });
+    if (response.status === 429 && attempt === 0) {
+      const info = await response.json().catch(() => ({}));
+      await new Promise(resolve => setTimeout(resolve, Math.min(Math.ceil((info.retry_after || 1) * 1000), 5000)));
+      continue;
+    }
+    if (response.status === 204) return null;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(`Discord API returned ${response.status}`);
+      error.status = response.status;
+      error.code = data.code;
+      throw error;
+    }
+    return data;
+  }
+}
+/* Returns the guild member, or null ONLY when Discord says "Unknown Member" (10007).
+   Any other failure (wrong guild, bot removed, outage) throws, so nobody is ever marked as having left by mistake. */
+async function getGuildMember(userId) {
+  try {
+    return await botApi(`/guilds/${encodeURIComponent(GUILD_ID)}/members/${encodeURIComponent(userId)}`);
+  } catch (e) {
+    if (e.status === 404 && e.code === 10007) return null;
+    throw e;
+  }
+}
+const membershipCache = new Map();
+async function isStillInGuild(userId) {
+  const hit = membershipCache.get(userId);
+  if (hit && Date.now() - hit.at < 2 * 60 * 1000) return hit.inGuild;
+  const inGuild = Boolean(await getGuildMember(userId));
+  membershipCache.set(userId, { inGuild, at: Date.now() });
+  return inGuild;
+}
+
+const VERIFY_MESSAGE_TTL = 10 * 60 * 1000;
+const normalizedPhrase = VERIFY_PHRASE.trim().toLowerCase();
+const isVerifyContent = m => String(m.content || '').trim().toLowerCase() === normalizedPhrase;
+const recentChannelMessages = () => botApi(`/channels/${encodeURIComponent(VERIFY_CHANNEL_ID)}/messages?limit=100`);
+async function findVerifyMessage(userId, since) {
+  const messages = await recentChannelMessages();
+  return messages.find(m => m.author && m.author.id === userId && !m.author.bot && Date.parse(m.timestamp) >= since && isVerifyContent(m)) || null;
+}
+async function deleteVerifyMessage(messageId) {
+  try { await botApi(`/channels/${encodeURIComponent(VERIFY_CHANNEL_ID)}/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' }); }
+  catch (e) { console.warn('Could not delete a verify message (does the bot have Manage Messages?):', e.status || e.message); }
+}
+async function sweepVerifyMessages() {
+  for (const m of await recentChannelMessages()) {
+    if (m.author && !m.author.bot && isVerifyContent(m) && Date.now() - Date.parse(m.timestamp) >= VERIFY_MESSAGE_TTL) await deleteVerifyMessage(m.id);
+  }
+}
+
+/* ---------- Leaving the server: 30-day grace period ---------- */
+const deleteDateFor = leftAt => new Date(Date.parse(leftAt) + LEAVE_GRACE_DAYS * 86400000);
+const accountExpired = user => Boolean(user && user.left_at && Date.now() > deleteDateFor(user.left_at).getTime());
+async function purgeAccount(id) {
+  await dbRequest('accounts', { method: 'DELETE', query: `discord_id=eq.${esc(id)}`, prefer: 'return=minimal' });
+  membershipCache.delete(id);
+}
+/* No updated_at change here on purpose, so the person stays logged in and sees the "Hey there" page. */
+async function markLeft(id) {
+  await dbRequest('accounts', { method: 'PATCH', query: `discord_id=eq.${esc(id)}&left_at=is.null`, body: { left_at: new Date().toISOString() }, prefer: 'return=minimal' });
+}
+async function clearLeft(id) {
+  await dbRequest('accounts', { method: 'PATCH', query: `discord_id=eq.${esc(id)}`, body: { left_at: null }, prefer: 'return=minimal' });
+  membershipCache.set(id, { inGuild: true, at: Date.now() });
+}
+async function sweepAccounts() {
+  await botApi(`/guilds/${encodeURIComponent(GUILD_ID)}`); // throws if the bot is not in the server: skip the whole sweep
+  const cutoff = new Date(Date.now() - LEAVE_GRACE_DAYS * 86400000).toISOString();
+  await dbRequest('accounts', { method: 'DELETE', query: `left_at=lt.${esc(cutoff)}`, prefer: 'return=minimal' });
+  const rows = await dbRequest('accounts', { query: 'select=discord_id&left_at=is.null' });
+  for (const row of rows || []) {
+    try {
+      const inGuild = Boolean(await getGuildMember(row.discord_id));
+      membershipCache.set(row.discord_id, { inGuild, at: Date.now() });
+      if (!inGuild) { await markLeft(row.discord_id); console.log('An account was marked as having left the Discord server.'); }
+    } catch (e) { console.warn('Membership check skipped:', e.status || e.message); }
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+}
+function startBackgroundJobs() {
+  const run = (name, fn) => fn().catch(e => console.warn(`${name} failed:`, e.status || e.message));
+  run('Verify message cleanup', sweepVerifyMessages);
+  run('Account sweep', sweepAccounts);
+  setInterval(() => run('Verify message cleanup', sweepVerifyMessages), 60 * 1000).unref();
+  setInterval(() => run('Account sweep', sweepAccounts), 60 * 60 * 1000).unref();
+}
+
+/* ---------- Sign-up sessions (after Discord login, before the account exists) ---------- */
+const signupSessions = new Map();
+const SIGNUP_TTL = 30 * 60 * 1000;
+const cookieBase = { httpOnly: true, sameSite: 'lax', secure: NODE_ENV === 'production' };
+function getSignup(req) {
+  const token = String(req.cookies.th_signup || '');
+  const session = signupSessions.get(token);
+  if (!session || Date.now() - session.createdAt > SIGNUP_TTL) { signupSessions.delete(token); return null; }
+  return { token, s: session };
 }
 
 /* One-time, safe import of existing JSON accounts. Re-running is idempotent. */
@@ -129,6 +241,9 @@ const pendingCleanup = setInterval(() => {
   for (const [state, item] of oauthPending) {
     if (now - item.createdAt > OAUTH_PENDING_TTL) oauthPending.delete(state);
   }
+  for (const [token, item] of signupSessions) {
+    if (now - item.createdAt > SIGNUP_TTL) signupSessions.delete(token);
+  }
 }, 60 * 1000);
 pendingCleanup.unref();
 
@@ -150,7 +265,7 @@ app.post('/api/signup/start', async (req, res) => {
       client_id: DISCORD_CLIENT_ID,
       redirect_uri: DISCORD_REDIRECT_URI,
       response_type: 'code',
-      scope: 'identify guilds.members.read',
+      scope: 'identify',
       state
     });
     res.json({ ok: true, authorizeUrl: `https://discord.com/oauth2/authorize?${params.toString()}` });
@@ -192,36 +307,15 @@ app.get('/auth/discord/callback', async (req, res) => {
     if (!tokenResponse.ok || !tokenData.access_token) throw new Error('Discord token exchange failed');
 
     const discordUser = await discordApi('/users/@me', tokenData.access_token);
-    let member;
-    try {
-      member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, tokenData.access_token);
-    } catch (memberError) {
-      if (memberError.status === 404) return res.redirect('/login.html?error=discord_role');
-      throw memberError;
-    }
-    if (!discordUser.id || !Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) {
-      return res.redirect('/login.html?error=discord_role');
-    }
+    /* Discord login proves who they are (discordUser.id); the site username can be anything they chose. */
+    if (!discordUser.id) return res.redirect('/login.html?error=oauth_failed');
+    if (await getAccountById(discordUser.id)) return res.redirect('/login.html?error=account_exists');
+    if (await getAccountByName(pendingSignup.username)) return res.redirect('/login.html?error=username_taken');
 
-    const existingByDiscord = await getAccountById(discordUser.id);
-    if (existingByDiscord) return res.redirect('/login.html?error=account_exists');
-    const existingByName = await getAccountByName(pendingSignup.username);
-    if (existingByName) return res.redirect('/login.html?error=username_taken');
-
-    const user = {
-      discord_id: discordUser.id,
-      username: pendingSignup.username,
-      password_hash: pendingSignup.passwordHash,
-      created_at: new Date().toISOString()
-    };
-    await saveAccount(user);
-    await dbRequest('account_preferences', {
-      method: 'POST', query: 'on_conflict=discord_id',
-      body: { discord_id: discordUser.id },
-      prefer: 'resolution=ignore-duplicates,return=minimal'
-    });
-    setSession(res, user);
-    res.redirect('/');
+    const token = crypto.randomBytes(32).toString('hex');
+    signupSessions.set(token, { username: pendingSignup.username, passwordHash: pendingSignup.passwordHash, discordId: discordUser.id, createdAt: Date.now() });
+    res.cookie('th_signup', token, { ...cookieBase, maxAge: SIGNUP_TTL });
+    res.redirect('/login.html?signup=1');
   } catch (e) {
     console.error('Discord OAuth callback failed:', e.message);
     res.redirect('/login.html?error=oauth_failed');
@@ -230,7 +324,8 @@ app.get('/auth/discord/callback', async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
   try {
-    const user = await getAccountByName(req.body.username);
+    let user = await getAccountByName(req.body.username);
+    if (user && accountExpired(user)) { await purgeAccount(user.discord_id); user = null; }
     const ok = await bcrypt.compare(String(req.body.password || ''), user ? user.password_hash : DUMMY_HASH);
     if (!user || !ok) return fail(res, 'BAD_LOGIN', 'Incorrect username or password.');
     setSession(res, user); res.json({ ok: true });
@@ -242,7 +337,22 @@ app.get('/api/me', async (req, res) => {
     const user = await getAccountById(p.id);
     const changedAt = user?.updated_at ? Math.floor(new Date(user.updated_at).getTime() / 1000) : 0;
     if (!user || (p.iat || 0) < changedAt) return res.json({ ok: false });
-    res.json({ ok: true, username: user.username, discordId: user.discord_id, createdAt: user.created_at });
+    if (accountExpired(user)) {
+      await purgeAccount(user.discord_id);
+      res.clearCookie('th_session');
+      return res.json({ ok: false });
+    }
+    let leftAt = user.left_at;
+    if (!leftAt) {
+      try {
+        if (!(await isStillInGuild(user.discord_id))) { await markLeft(user.discord_id); leftAt = new Date().toISOString(); }
+      } catch (e) { console.warn('Live membership check skipped:', e.status || e.message); }
+    }
+    res.json({
+      ok: true, username: user.username, discordId: user.discord_id, createdAt: user.created_at,
+      left: Boolean(leftAt), deleteAt: leftAt ? deleteDateFor(leftAt).toISOString() : null,
+      graceDays: LEAVE_GRACE_DAYS, invite: DISCORD_INVITE
+    });
   } catch { res.json({ ok: false }); }
 });
 app.get('/api/preferences', requireUser, async (req, res) => {
@@ -291,11 +401,77 @@ app.post('/api/account/delete', requireUser, async (req, res) => {
     res.clearCookie('th_session'); res.json({ ok: true });
   } catch (e) { console.error(e); fail(res, 'SERVER', 'Could not delete your account.', 500); }
 });
+
+/* ---- Sign-up steps 2-4: in the server? -> "website verify" message -> verified role -> account created ---- */
+app.get('/api/signup/status', async (req, res) => {
+  const sess = getSignup(req);
+  if (!sess) return fail(res, 'NO_SESSION', 'Your sign-up session expired. Please start again.', 401);
+  try {
+    const member = await getGuildMember(sess.s.discordId);
+    res.json({ ok: true, username: sess.s.username, inGuild: Boolean(member), invite: DISCORD_INVITE });
+  } catch (e) { console.error('Signup status failed:', e.status || e.message); fail(res, 'SERVER', 'Could not check the Discord server right now. Try again shortly.', 500); }
+});
+app.post('/api/signup/begin', async (req, res) => {
+  const sess = getSignup(req);
+  if (!sess) return fail(res, 'NO_SESSION', 'Your sign-up session expired. Please start again.', 401);
+  try {
+    if (!(await getGuildMember(sess.s.discordId))) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
+    res.json({ ok: true });
+  } catch (e) { console.error('Signup begin failed:', e.status || e.message); fail(res, 'SERVER', 'Could not check the Discord server right now. Try again shortly.', 500); }
+});
+app.post('/api/signup/complete', async (req, res) => {
+  const sess = getSignup(req);
+  if (!sess) return fail(res, 'NO_SESSION', 'Your sign-up session expired. Please start again.', 401);
+  try {
+    const { s: pending } = sess;
+    const member = await getGuildMember(pending.discordId);
+    if (!member) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
+    const message = await findVerifyMessage(pending.discordId, pending.createdAt);
+    if (!message) return fail(res, 'NO_MESSAGE', `Send "${VERIFY_PHRASE}" in the verification channel, then try again.`);
+    if (!Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) return fail(res, 'NO_ROLE', "You don't have the verified role yet. Verify in the Discord server to get it, then try again.");
+    if (await getAccountById(pending.discordId)) return fail(res, 'EXISTS', 'An account already exists for that Discord account. Please log in.');
+    if (await getAccountByName(pending.username)) return fail(res, 'USERNAME_TAKEN', 'That username is already taken.');
+
+    const user = { discord_id: pending.discordId, username: pending.username, password_hash: pending.passwordHash, created_at: new Date().toISOString() };
+    await saveAccount(user);
+    await dbRequest('account_preferences', { method: 'POST', query: 'on_conflict=discord_id', body: { discord_id: user.discord_id }, prefer: 'resolution=ignore-duplicates,return=minimal' });
+    signupSessions.delete(sess.token);
+    res.clearCookie('th_signup', cookieBase);
+    setSession(res, user);
+    await deleteVerifyMessage(message.id);
+    res.json({ ok: true });
+  } catch (e) { console.error('Signup complete failed:', e.status || e.message); fail(res, 'SERVER', 'Verification failed on our side. Try again shortly.', 500); }
+});
+
+/* ---- Rejoin after leaving the server: back in the server -> "website verify" again -> verified role ---- */
+app.post('/api/rejoin/check', requireUser, async (req, res) => {
+  try {
+    const inGuild = Boolean(await getGuildMember(req.session.id));
+    membershipCache.set(req.session.id, { inGuild, at: Date.now() });
+    if (!inGuild) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
+    res.json({ ok: true });
+  } catch (e) { console.error('Rejoin check failed:', e.status || e.message); fail(res, 'SERVER', 'Could not check the Discord server right now. Try again shortly.', 500); }
+});
+app.post('/api/rejoin/complete', requireUser, async (req, res) => {
+  try {
+    const user = await getAccountById(req.session.id);
+    if (!user) return fail(res, 'LOGIN_REQUIRED', 'Please log in again.', 401);
+    if (!user.left_at) return res.json({ ok: true });
+    const member = await getGuildMember(user.discord_id);
+    if (!member) return fail(res, 'NOT_IN_GUILD', "You still haven't joined the discord.");
+    const message = await findVerifyMessage(user.discord_id, Date.parse(user.left_at));
+    if (!message) return fail(res, 'NO_MESSAGE', `Send "${VERIFY_PHRASE}" in the verification channel, then try again.`);
+    if (!Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) return fail(res, 'NO_ROLE', "You don't have the verified role yet. Verify in the Discord server to get it, then try again.");
+    await clearLeft(user.discord_id);
+    await deleteVerifyMessage(message.id);
+    res.json({ ok: true });
+  } catch (e) { console.error('Rejoin complete failed:', e.status || e.message); fail(res, 'SERVER', 'Verification failed on our side. Try again shortly.', 500); }
+});
 app.post('/api/logout', (req, res) => { res.clearCookie('th_session'); res.json({ ok: true }); });
 app.use(express.static(path.join(__dirname, 'public')));
 
 migrateLegacyUsers().then(() => {
-  app.listen(PORT, () => console.log(`Total Hub running on port ${PORT}`));
+  app.listen(PORT, () => { console.log(`Total Hub running on port ${PORT}`); startBackgroundJobs(); });
 }).catch(err => {
   console.error('Supabase startup/import failed. Server was not started.');
   process.exit(1);
