@@ -12,18 +12,22 @@ const crypto = require('crypto');
 
 const {
   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_REDIRECT_URI,
+  DISCORD_BOT_TOKEN,
+  DISCORD_TOKEN,
   JWT_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
   GUILD_ID = '1379886523515928677',
   VERIFIED_ROLE_ID = '1379886523528515635',
   PORT = 3000, NODE_ENV
 } = process.env;
 
+/* Render uses DISCORD_TOKEN — accept either name */
+const BOT_TOKEN = DISCORD_BOT_TOKEN || DISCORD_TOKEN || '';
+
 if (!JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error('Missing required environment settings. Check .env.example.');
   process.exit(1);
 }
 
-/* Supabase REST is used server-side only. Never expose the service-role key to the browser. */
 const SUPABASE_REST = `${SUPABASE_URL.replace(/\/$/, '')}/rest/v1`;
 async function dbRequest(table, { method = 'GET', query = '', body, prefer } = {}) {
   const headers = {
@@ -54,12 +58,10 @@ async function getAccountByName(username) {
   const rows = await dbRequest('accounts', { query: `select=discord_id,username,password_hash,created_at&username=eq.${esc(name)}&limit=1` });
   return rows?.[0] || null;
 }
-
 async function saveAccount(account) {
   return dbRequest('accounts', { method: 'POST', query: 'on_conflict=discord_id', body: account, prefer: 'resolution=merge-duplicates,return=minimal' });
 }
 
-/* Discord token + membership helpers (stored under account_preferences.preferences._discord). */
 async function getPrefRow(discordId) {
   const rows = await dbRequest('account_preferences', { query: `select=preferences,favorites&discord_id=eq.${esc(discordId)}&limit=1` });
   return rows?.[0] || null;
@@ -82,11 +84,9 @@ async function saveDiscordAuth(discordId, tokenData, extra = {}) {
     access_token: tokenData.access_token,
     refresh_token: tokenData.refresh_token || prev.refresh_token || null,
     expires_at: Date.now() + expiresIn * 1000 - 60_000,
-    left_at: extra.left_at !== undefined ? extra.left_at : (prev.left_at || null)
+    left_at: extra.clearLeft ? null : (extra.left_at !== undefined ? extra.left_at : (prev.left_at || null))
   };
   const preferences = { ...(row?.preferences || {}), _discord };
-  if (extra.clearLeft) _discord.left_at = null;
-  preferences._discord = _discord;
   await dbRequest('account_preferences', {
     method: 'POST', query: 'on_conflict=discord_id',
     body: { discord_id: discordId, preferences, updated_at: new Date().toISOString() },
@@ -120,12 +120,51 @@ async function getValidAccessToken(discordId) {
     return null;
   }
 }
-/** @returns {{ checked: boolean, inGuild: boolean|null, hasRole: boolean|null, leftAt: string|null }} */
+async function botGetMember(discordId) {
+  if (!BOT_TOKEN) return null;
+  try {
+    const response = await fetch(
+      `https://discord.com/api/v10/guilds/${encodeURIComponent(GUILD_ID)}/members/${encodeURIComponent(discordId)}`,
+      { headers: { Authorization: `Bot ${BOT_TOKEN}` } }
+    );
+    if (response.status === 404) return { inGuild: false, hasRole: false };
+    if (!response.ok) {
+      console.error('Bot member lookup failed:', response.status);
+      return null;
+    }
+    const member = await response.json().catch(() => ({}));
+    const hasRole = Array.isArray(member.roles) && member.roles.includes(VERIFIED_ROLE_ID);
+    return { inGuild: true, hasRole };
+  } catch (e) {
+    console.error('Bot member lookup error:', e.message);
+    return null;
+  }
+}
 async function checkGuildMembership(discordId) {
-  const token = await getValidAccessToken(discordId);
   const row = await getPrefRow(discordId);
-  const leftAt = row?.preferences?._discord?.left_at || null;
-  if (!token) return { checked: false, inGuild: null, hasRole: null, leftAt };
+  let leftAt = row?.preferences?._discord?.left_at || null;
+
+  const bot = await botGetMember(discordId);
+  if (bot) {
+    if (!bot.inGuild) {
+      const when = leftAt || new Date().toISOString();
+      if (!leftAt) {
+        const d = { ...(row?.preferences?._discord || {}), left_at: when };
+        await mergePreferences(discordId, { _discord: d });
+      }
+      return { checked: true, inGuild: false, hasRole: false, leftAt: when };
+    }
+    if (leftAt) {
+      const d = { ...(row?.preferences?._discord || {}), left_at: null };
+      await mergePreferences(discordId, { _discord: d });
+    }
+    return { checked: true, inGuild: true, hasRole: bot.hasRole, leftAt: null };
+  }
+
+  const token = await getValidAccessToken(discordId);
+  if (!token) {
+    return { checked: false, inGuild: null, hasRole: null, leftAt };
+  }
   try {
     const member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, token);
     const hasRole = Array.isArray(member.roles) && member.roles.includes(VERIFIED_ROLE_ID);
@@ -150,7 +189,6 @@ function daysSince(iso) {
   return (Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24);
 }
 
-/* Discord OAuth2 signup. No bot token, Gateway connection, or discord.js runtime is used. */
 const oauthPending = new Map();
 const OAUTH_PENDING_TTL = 10 * 60 * 1000;
 function oauthConfigured() {
@@ -178,7 +216,6 @@ async function discordApi(pathname, accessToken) {
   return data;
 }
 
-/* One-time, safe import of existing JSON accounts. Re-running is idempotent. */
 async function migrateLegacyUsers() {
   const file = path.join(__dirname, 'users.json');
   if (!fs.existsSync(file)) return;
@@ -195,7 +232,6 @@ async function migrateLegacyUsers() {
   }
 }
 
-/* Sessions */
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '10kb' }));
@@ -264,9 +300,10 @@ app.get('/auth/discord/callback', async (req, res) => {
   }
   oauthPending.delete(state);
 
-  if (req.query.error) return res.redirect(pending.type === 'reverify' ? '/?error=oauth_denied' : '/login.html?error=oauth_denied');
+  const errBase = pending.type === 'reverify' ? '/?error=' : '/login.html?error=';
+  if (req.query.error) return res.redirect(errBase + 'oauth_denied');
   const code = String(req.query.code || '');
-  if (!code || !oauthConfigured()) return res.redirect(pending.type === 'reverify' ? '/?error=oauth_failed' : '/login.html?error=oauth_failed');
+  if (!code || !oauthConfigured()) return res.redirect(errBase + 'oauth_failed');
 
   try {
     const tokenResponse = await fetch('https://discord.com/api/v10/oauth2/token', {
@@ -288,16 +325,13 @@ app.get('/auth/discord/callback', async (req, res) => {
     try {
       member = await discordApi(`/users/@me/guilds/${encodeURIComponent(GUILD_ID)}/member`, tokenData.access_token);
     } catch (memberError) {
-      if (memberError.status === 404) {
-        return res.redirect(pending.type === 'reverify' ? '/?error=discord_role' : '/login.html?error=discord_role');
-      }
+      if (memberError.status === 404) return res.redirect(errBase + 'discord_role');
       throw memberError;
     }
     if (!discordUser.id || !Array.isArray(member.roles) || !member.roles.includes(VERIFIED_ROLE_ID)) {
-      return res.redirect(pending.type === 'reverify' ? '/?error=discord_role' : '/login.html?error=discord_role');
+      return res.redirect(errBase + 'discord_role');
     }
 
-    /* Re-verify flow for existing logged-in users who left and rejoined */
     if (pending.type === 'reverify') {
       if (String(discordUser.id) !== String(pending.discordId)) {
         return res.redirect('/?error=discord_mismatch');
@@ -308,7 +342,6 @@ app.get('/auth/discord/callback', async (req, res) => {
       return res.redirect('/?reverified=1');
     }
 
-    /* Normal signup */
     const existingByDiscord = await getAccountById(discordUser.id);
     if (existingByDiscord) return res.redirect('/login.html?error=account_exists');
     const existingByName = await getAccountByName(pending.username);
@@ -331,7 +364,7 @@ app.get('/auth/discord/callback', async (req, res) => {
     res.redirect('/');
   } catch (e) {
     console.error('Discord OAuth callback failed:', e.message);
-    res.redirect(pending?.type === 'reverify' ? '/?error=oauth_failed' : '/login.html?error=oauth_failed');
+    res.redirect(errBase + 'oauth_failed');
   }
 });
 
@@ -340,9 +373,11 @@ app.post('/api/login', async (req, res) => {
     const user = await getAccountByName(req.body.username);
     const ok = await bcrypt.compare(String(req.body.password || ''), user ? user.password_hash : DUMMY_HASH);
     if (!user || !ok) return fail(res, 'BAD_LOGIN', 'Incorrect username or password.');
-    setSession(res, user); res.json({ ok: true });
+    setSession(res, user);
+    res.json({ ok: true });
   } catch (e) { console.error(e); fail(res, 'SERVER', 'Login is temporarily unavailable. Try again.', 500); }
 });
+
 app.get('/api/me', async (req, res) => {
   try {
     const p = jwt.verify(req.cookies.th_session || '', JWT_SECRET);
@@ -351,7 +386,7 @@ app.get('/api/me', async (req, res) => {
     if (!user || (p.iat || 0) < changedAt) return res.json({ ok: false });
 
     const membership = await checkGuildMembership(user.discord_id);
-    /* Auto-delete after 30 days outside the server */
+
     if (membership.checked && membership.inGuild === false && membership.leftAt && daysSince(membership.leftAt) >= 30) {
       try {
         await dbRequest('accounts', { method: 'DELETE', query: `discord_id=eq.${esc(user.discord_id)}` });
@@ -373,7 +408,6 @@ app.get('/api/me', async (req, res) => {
   } catch { res.json({ ok: false }); }
 });
 
-/* Start Discord re-verify for logged-in users (after leaving/rejoining the server). */
 app.post('/api/reverify/start', requireUser, async (req, res) => {
   try {
     if (!oauthConfigured()) return fail(res, 'OAUTH_NOT_CONFIGURED', 'Discord verification is being set up. Please try again later.', 503);
@@ -393,18 +427,19 @@ app.post('/api/reverify/start', requireUser, async (req, res) => {
     fail(res, 'SERVER', 'Could not start verification. Please try again.', 500);
   }
 });
+
 app.get('/api/preferences', requireUser, async (req, res) => {
   try {
     const rows = await dbRequest('account_preferences', { query: `select=preferences,favorites&discord_id=eq.${esc(req.session.id)}&limit=1` });
     const preferences = { ...(rows?.[0]?.preferences || {}) };
-    delete preferences._discord; /* never send Discord tokens to the browser */
+    delete preferences._discord;
     res.json({ ok: true, preferences, favorites: rows?.[0]?.favorites || [] });
   } catch (e) { console.error(e); fail(res, 'SERVER', 'Could not load your settings.', 500); }
 });
 app.put('/api/preferences', requireUser, async (req, res) => {
   try {
-    const incoming = req.body.preferences && typeof req.body.preferences === 'object' ? req.body.preferences : {};
-    delete incoming._discord; /* clients cannot overwrite stored Discord tokens */
+    const incoming = req.body.preferences && typeof req.body.preferences === 'object' ? { ...req.body.preferences } : {};
+    delete incoming._discord;
     const row = await getPrefRow(req.session.id);
     const preferences = { ...(row?.preferences || {}), ...incoming };
     if (row?.preferences?._discord) preferences._discord = row.preferences._discord;
@@ -449,7 +484,14 @@ app.post('/api/logout', (req, res) => { res.clearCookie('th_session'); res.json(
 app.use(express.static(path.join(__dirname, 'public')));
 
 migrateLegacyUsers().then(() => {
-  app.listen(PORT, () => console.log(`Total Hub running on port ${PORT}`));
+  app.listen(PORT, () => {
+    console.log(`Total Hub running on port ${PORT}`);
+    if (!BOT_TOKEN) {
+      console.warn('DISCORD_TOKEN / DISCORD_BOT_TOKEN is not set — leave detection for existing accounts will not work.');
+    } else {
+      console.log('Discord bot token loaded — membership checks enabled.');
+    }
+  });
 }).catch(err => {
   console.error('Supabase startup/import failed. Server was not started.');
   process.exit(1);
