@@ -196,10 +196,6 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
           <span class="dot">2</span>
           <span><b>Connect Discord</b> — authorise with the account in our server</span>
         </li>
-        <li>
-          <span class="dot">3</span>
-          <span><b>Make sure to verify (steps in the discord)</b> — say <code>website verify</code> in the verify channel and get the verified role</span>
-        </li>
       </ol>
 
       <div class="alert red" id="s1Err"></div>
@@ -245,7 +241,7 @@ const errors = {
   oauth_state: 'Your Discord signup session expired. Please try again.',
   oauth_denied: 'Discord authorisation was cancelled. You can try again.',
   oauth_failed: 'Discord signup could not be completed. Please try again.',
-  discord_role: 'You need to join the Total Hub Discord, say “website verify” in the verify channel, and obtain the verified role before signing up.',
+  discord_role: 'You need to join the Total Hub Discord and obtain the verified role before signing up.',
   account_exists: 'A Total Hub account is already linked to that Discord account. Please log in.',
   username_taken: 'That Total Hub username is already taken. Choose another one.'
 };
