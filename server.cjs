@@ -123,10 +123,13 @@ async function getValidAccessToken(discordId) {
 async function botGetMember(discordId) {
   if (!BOT_TOKEN) return null;
   try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 2500);
     const response = await fetch(
       `https://discord.com/api/v10/guilds/${encodeURIComponent(GUILD_ID)}/members/${encodeURIComponent(discordId)}`,
-      { headers: { Authorization: `Bot ${BOT_TOKEN}` } }
+      { headers: { Authorization: `Bot ${BOT_TOKEN}` }, signal: ac.signal }
     );
+    clearTimeout(timer);
     if (response.status === 404) return { inGuild: false, hasRole: false };
     if (!response.ok) {
       console.error('Bot member lookup failed:', response.status);
@@ -406,6 +409,40 @@ app.get('/api/me', async (req, res) => {
       leftAt: membership.leftAt
     });
   } catch { res.json({ ok: false }); }
+});
+
+
+/* Lightweight membership probe — used for fast leave detection polling */
+app.get('/api/membership', async (req, res) => {
+  try {
+    const p = jwt.verify(req.cookies.th_session || '', JWT_SECRET);
+    const user = await getAccountById(p.id);
+    if (!user) return res.json({ ok: false });
+
+    /* Bot-only path for speed — skip preference writes on the hot path */
+    const bot = await botGetMember(user.discord_id);
+    if (bot) {
+      if (!bot.inGuild) {
+        /* Persist left_at in background — don't block the response */
+        setImmediate(() => {
+          checkGuildMembership(user.discord_id).catch(() => {});
+        });
+        return res.json({ ok: true, leftServer: true, hasVerifiedRole: false });
+      }
+      return res.json({ ok: true, leftServer: false, hasVerifiedRole: bot.hasRole === true });
+    }
+
+    /* Fallback to full check if no bot token */
+    const membership = await checkGuildMembership(user.discord_id);
+    res.json({
+      ok: true,
+      leftServer: membership.checked && membership.inGuild === false,
+      needsDiscordLink: !membership.checked,
+      hasVerifiedRole: membership.hasRole === true
+    });
+  } catch {
+    res.json({ ok: false });
+  }
 });
 
 app.post('/api/reverify/start', requireUser, async (req, res) => {
