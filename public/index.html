@@ -651,6 +651,7 @@ button, input { font: inherit; }
     <div class="adblock-icon" aria-hidden="true">👋</div>
     <h2 id="leftServerTitle">Hey there! What happened?</h2>
     <p>Our systems have detected that you've left the Discord server. If you don't join back in 30 days, your account will be automatically deleted. Please click the green button to verify you've joined back into the server, and complete the steps on the next page.</p>
+    <div id="reverifyFail" role="alert" style="display:none;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(255,77,94,.45);border-radius:10px;background:rgba(255,77,94,.1);color:#ff8a96;font-size:13px;line-height:1.55;text-align:left"></div>
     <a class="adblock-refresh" href="https://discord.com/invite/FSkhEtBnaP" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:10px">Join Discord server</a>
     <button class="adblock-refresh" type="button" id="reverifyBtn" style="background:transparent;color:var(--green)">I've joined back — re-verify</button>
     <span class="adblock-note">You must rejoin, say <strong>website verify</strong> in the verify channel, and have the verified role.</span>
@@ -932,29 +933,54 @@ window.addEventListener('focus', () => {
   if (currentUser && !leftServerLocked) checkMembership(false);
 });
 
+function showReverifyFail(message) {
+  const box = document.getElementById('reverifyFail');
+  if (!box) return;
+  if (!message) {
+    box.style.display = 'none';
+    box.textContent = '';
+    return;
+  }
+  box.textContent = message;
+  box.style.display = 'block';
+  showLeftServerScreen(true);
+}
+
+const REVERIFY_ERRORS = {
+  discord_role: 'Re-verify failed: you are not in the Discord server, or you do not have the verified role yet. Rejoin, say “website verify” in the verify channel, then try again.',
+  discord_mismatch: 'Re-verify failed: that Discord account does not match the one linked to this Total Hub account. Use the same Discord account you signed up with.',
+  oauth_denied: 'Re-verify failed: Discord authorisation was cancelled. Click “I’ve joined back — re-verify” and approve access.',
+  oauth_failed: 'Re-verify failed: something went wrong talking to Discord. Please try again in a moment.',
+  oauth_state: 'Re-verify failed: the verification session expired. Click “I’ve joined back — re-verify” again.'
+};
+
 const params = new URLSearchParams(location.search);
 if (params.get('reverified') === '1') {
   notify('Discord re-verified — welcome back!');
   history.replaceState({}, '', location.pathname);
-} else if (params.get('error') === 'discord_role') {
-  notify('Rejoin the server, say website verify, and get the verified role first.');
+} else if (params.get('error') && REVERIFY_ERRORS[params.get('error')]) {
+  showReverifyFail(REVERIFY_ERRORS[params.get('error')]);
   history.replaceState({}, '', location.pathname);
-  showLeftServerScreen(true);
-} else if (params.get('error') === 'discord_mismatch') {
-  notify('Use the same Discord account linked to this Total Hub account.');
+} else if (params.get('error')) {
+  showReverifyFail('Re-verify failed. Please rejoin the server, get the verified role, and try again.');
   history.replaceState({}, '', location.pathname);
 }
 
 document.getElementById('reverifyBtn')?.addEventListener('click', async () => {
+  showReverifyFail('');
+  const btn = document.getElementById('reverifyBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening Discord…'; }
   try {
     const r = await fetch('/api/reverify/start', { method: 'POST', credentials: 'same-origin' }).then(x => x.json());
     if (!r.ok || !r.authorizeUrl) {
-      notify(r.message || 'Could not start re-verify. Try logging in again.');
+      showReverifyFail(r.message || 'Could not start re-verify. Try logging out and back in.');
+      if (btn) { btn.disabled = false; btn.textContent = "I've joined back — re-verify"; }
       return;
     }
     location.href = r.authorizeUrl;
   } catch (e) {
-    notify('Could not reach the server.');
+    showReverifyFail('Could not reach the server. Check your connection and try again.');
+    if (btn) { btn.disabled = false; btn.textContent = "I've joined back — re-verify"; }
   }
 });
 
