@@ -654,7 +654,7 @@ button, input { font: inherit; }
     <div id="reverifyFail" role="alert" style="display:none;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(255,77,94,.45);border-radius:10px;background:rgba(255,77,94,.1);color:#ff8a96;font-size:13px;line-height:1.55;text-align:left"></div>
     <a class="adblock-refresh" href="https://discord.com/invite/FSkhEtBnaP" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:10px">Join Discord server</a>
     <button class="adblock-refresh" type="button" id="reverifyBtn" style="background:transparent;color:var(--green)">I've joined back — re-verify</button>
-    <span class="adblock-note">You must rejoin, say <strong>website verify</strong> in the verify channel, and have the verified role.</span>
+    <span class="adblock-note">You must rejoin the Discord server and have the verified role.</span>
   </div>
 </div>
 
@@ -665,7 +665,7 @@ button, input { font: inherit; }
     <a class="youtube" href="https://www.youtube.com/@sigmaayyyy" target="_blank" rel="noopener">YouTube</a>
     <button class="help" id="helpBtn">Help &amp; Tools</button>
     <button id="settingsBtn">Settings</button>
-    <a class="account" id="authBtn" href="login.html">Login</a>
+    <a class="account" id="authBtn" href="/login.html">Login</a>
   </nav>
 </header>
 
@@ -846,12 +846,17 @@ function updateAuthUI() {
   } else {
     authBtn.textContent = 'Login';
     authBtn.classList.remove('in');
-    authBtn.href = 'login.html';
+    authBtn.href = '/login.html';
   }
 }
 authBtn.addEventListener('click', async e => {
-  if (!currentUser) return; // plain link to login.html
   e.preventDefault();
+  e.stopPropagation();
+  if (!currentUser) {
+    /* Force navigation — ad scripts sometimes swallow normal link clicks */
+    window.location.assign('/login.html');
+    return;
+  }
   try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch (err) {}
   currentUser = null;
   currentUserData = null;
@@ -947,7 +952,7 @@ function showReverifyFail(message) {
 }
 
 const REVERIFY_ERRORS = {
-  discord_role: 'Re-verify failed: you are not in the Discord server, or you do not have the verified role yet. Rejoin, say “website verify” in the verify channel, then try again.',
+  discord_role: 'Re-verify failed: you are not in the Discord server, or you do not have the verified role yet. Rejoin, get the verified role, then try again.',
   discord_mismatch: 'Re-verify failed: that Discord account does not match the one linked to this Total Hub account. Use the same Discord account you signed up with.',
   oauth_denied: 'Re-verify failed: Discord authorisation was cancelled. Click “I’ve joined back — re-verify” and approve access.',
   oauth_failed: 'Re-verify failed: something went wrong talking to Discord. Please try again in a moment.',
@@ -987,7 +992,7 @@ document.getElementById('reverifyBtn')?.addEventListener('click', async () => {
 function runWithActionGate(control, action) {
   if (!currentUser) {
     notify('Log in to copy or download scripts.');
-    setTimeout(() => { window.location.href = 'login.html'; }, 1100);
+    setTimeout(() => { window.location.href = '/login.html'; }, 1100);
     return;
   }
   if (control.dataset.actionGateReady === 'true') {
@@ -1162,12 +1167,12 @@ document.getElementById('changeUsernameBtn').addEventListener('click', async () 
 });
 document.getElementById('changePasswordBtn').addEventListener('click', async () => {
   const r = await accountAction('password',{currentPassword:document.getElementById('currentPassword').value,newPassword:document.getElementById('newPassword').value});
-  if(r.ok){alert('Password changed. Please log in again.'); await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); location.href='login.html';}
+  if(r.ok){alert('Password changed. Please log in again.'); await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); location.href='/login.html';}
 });
 document.getElementById('deleteAccountBtn').addEventListener('click', async () => {
   if(!confirm('Delete your Total Hub account permanently? This cannot be undone.')) return;
   const r = await accountAction('delete',{password:document.getElementById('deletePassword').value});
-  if(r.ok){alert('Your account has been deleted.'); location.href='login.html';}
+  if(r.ok){alert('Your account has been deleted.'); location.href='/login.html';}
 });
 
 const helpModal = document.getElementById('helpModal');
