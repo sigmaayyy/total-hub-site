@@ -858,40 +858,92 @@ authBtn.addEventListener('click', async e => {
   updateAuthUI();
   notify('Logged out');
 });
+let leftServerLocked = false;
+let membershipPollTimer = null;
+
 function showLeftServerScreen(show) {
   const el = document.getElementById('leftServerScreen');
   if (!el) return;
-  el.style.display = show ? 'flex' : 'none';
-  document.documentElement.style.overflow = show ? 'hidden' : '';
-  document.body.style.overflow = show ? 'hidden' : '';
+  if (show) {
+    leftServerLocked = true;
+    el.style.display = 'flex';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    if (membershipPollTimer) { clearInterval(membershipPollTimer); membershipPollTimer = null; }
+  } else {
+    leftServerLocked = false;
+    el.style.display = 'none';
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
+  }
 }
 
-fetch('/api/me', { credentials: 'same-origin' })
-  .then(r => r.json())
-  .then(r => {
-    currentUserData = r && r.ok ? r : null;
-    currentUser = currentUserData ? currentUserData.username : null;
-    updateAuthUI();
-    if (currentUserData) {
+async function checkMembership(isInitial) {
+  if (leftServerLocked) return;
+  try {
+    /* Full /api/me only on first load; after that use the lightweight probe */
+    const url = isInitial ? '/api/me' : '/api/membership';
+    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json());
+    if (!(r && r.ok)) {
+      if (isInitial) {
+        currentUserData = null;
+        currentUser = null;
+        updateAuthUI();
+      }
+      return;
+    }
+
+    if (isInitial) {
+      currentUserData = r;
+      currentUser = r.username;
+      updateAuthUI();
       document.getElementById('accountSettings').style.display = 'block';
-      document.getElementById('accountInfo').textContent = 'Signed in as @' + currentUserData.username + ' · Discord ID linked · Created ' + new Date(currentUserData.createdAt).toLocaleDateString();
+      document.getElementById('accountInfo').textContent = 'Signed in as @' + r.username + ' · Discord ID linked · Created ' + new Date(r.createdAt).toLocaleDateString();
       loadRemotePreferences();
-      if (currentUserData.leftServer || currentUserData.needsDiscordLink) showLeftServerScreen(true);
     }
-    const params = new URLSearchParams(location.search);
-    if (params.get('reverified') === '1') {
-      notify('Discord re-verified — welcome back!');
-      history.replaceState({}, '', location.pathname);
-    } else if (params.get('error') === 'discord_role') {
-      notify('Rejoin the server, say website verify, and get the verified role first.');
-      history.replaceState({}, '', location.pathname);
+
+    if (r.leftServer || r.needsDiscordLink) {
       showLeftServerScreen(true);
-    } else if (params.get('error') === 'discord_mismatch') {
-      notify('Use the same Discord account linked to this Total Hub account.');
-      history.replaceState({}, '', location.pathname);
+      return;
     }
-  })
-  .catch(() => {});
+  } catch (e) {}
+}
+
+function startMembershipPolling() {
+  if (membershipPollTimer) clearInterval(membershipPollTimer);
+  /* 1s probe — lightweight /api/membership only */
+  membershipPollTimer = setInterval(() => {
+    if (!leftServerLocked && currentUser) checkMembership(false);
+  }, 1000);
+}
+
+/* First check immediately — no artificial delay */
+checkMembership(true).then(() => {
+  if (currentUser && !leftServerLocked) startMembershipPolling();
+});
+
+/* Re-check the instant the tab is focused again */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser && !leftServerLocked) {
+    checkMembership(false);
+  }
+});
+window.addEventListener('focus', () => {
+  if (currentUser && !leftServerLocked) checkMembership(false);
+});
+
+const params = new URLSearchParams(location.search);
+if (params.get('reverified') === '1') {
+  notify('Discord re-verified — welcome back!');
+  history.replaceState({}, '', location.pathname);
+} else if (params.get('error') === 'discord_role') {
+  notify('Rejoin the server, say website verify, and get the verified role first.');
+  history.replaceState({}, '', location.pathname);
+  showLeftServerScreen(true);
+} else if (params.get('error') === 'discord_mismatch') {
+  notify('Use the same Discord account linked to this Total Hub account.');
+  history.replaceState({}, '', location.pathname);
+}
 
 document.getElementById('reverifyBtn')?.addEventListener('click', async () => {
   try {
