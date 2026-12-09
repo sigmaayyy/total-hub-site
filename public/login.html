@@ -6,12 +6,8 @@
 <meta name="theme-color" content="#050907">
 <title>Total Hub — Login / Sign up</title>
 <link rel="icon" type="image/png" sizes="512x512" href="assets/totalhub-logo.png">
-
 <!-- Adsterra Popunder -->
-<script data-cfasync="false" src="https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723"></script>
-<!-- Adsterra Social Bar -->
-<script data-cfasync="false" src="https://bauval.org/14/5a455469ba60d887321c52b67cd9d926"></script>
-
+<script data-cfasync="false" src="https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723" onerror="window.__adsPopFail=1"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
@@ -126,9 +122,9 @@ input::placeholder { color: #466657; }
 }
 .check-list li b { color: var(--text); }
 .check-list .dot {
-  flex: 0 0 22px; height: 22px; border-radius: 50%;
+  flex: 0 0 18px; height: 18px; border-radius: 50%;
   display: grid; place-items: center; font-size: 11px; font-weight: 900;
-  border: 1px solid var(--line); color: var(--green); background: rgba(0,245,160,.08);
+  border: 1px solid var(--line); color: transparent;
 }
 .check-list li.ok .dot { background: var(--green); border-color: var(--green); color: #002416; }
 .check-list li.bad .dot { background: var(--red); border-color: var(--red); color: #fff; }
@@ -137,9 +133,31 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
 .back { margin-top: 14px; text-align: center; }
 .back button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12.5px; }
 .back button:hover { color: var(--text); }
+
+#adblockScreen{position:fixed;inset:0;z-index:999999;display:none;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse 75% 55% at 50% 0%,rgba(0,245,160,.12),transparent 65%),rgba(2,6,5,.97);backdrop-filter:blur(18px)}
+#adblockScreen.active{display:flex}
+.adblock-card{width:min(460px,100%);padding:34px 28px;text-align:center;border:1px solid rgba(0,245,160,.24);border-radius:20px;background:linear-gradient(145deg,#0b1712,#060c09);box-shadow:0 24px 90px rgba(0,0,0,.55),0 0 45px rgba(0,245,160,.07)}
+.adblock-icon{width:58px;height:58px;display:grid;place-items:center;margin:0 auto 20px;border:1px solid rgba(0,245,160,.28);border-radius:17px;background:rgba(0,245,160,.08);color:var(--green);font-size:27px}
+.adblock-card h2{margin-bottom:10px;color:var(--text);font-size:23px;font-weight:850;letter-spacing:-.6px}
+.adblock-card p{margin:0 auto 22px;max-width:350px;color:var(--muted);font-size:13px;line-height:1.7}
+.adblock-refresh{width:100%;padding:12px 18px;border:1px solid var(--green);border-radius:10px;background:var(--green);color:#03110b;font-weight:800;cursor:pointer}
+.adblock-refresh:hover{filter:brightness(1.08)}
+.adblock-note{display:block;margin-top:14px;color:#587565;font-size:11px}
+
 </style>
 </head>
 <body>
+
+<div id="adblockScreen" role="dialog" aria-modal="true" aria-labelledby="adblockTitle">
+  <div class="adblock-card">
+    <div class="adblock-icon" aria-hidden="true">⚠</div>
+    <h2 id="adblockTitle">Ad blocker detected</h2>
+    <p>Total Hub is supported by ads. Please disable your ad blocker for this site, then refresh the page to continue.</p>
+    <button class="adblock-refresh" type="button" onclick="window.location.reload()">I've disabled it — refresh</button>
+    <span class="adblock-note">If you believe this is a mistake, check browser tracking protection / Brave Shields / uBlock.</span>
+  </div>
+</div>
+
 
 <header class="topbar">
   <a class="logo" href="./"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
@@ -167,12 +185,7 @@ code { background: #04130b; border: 1px solid var(--line); border-radius: 6px; p
     <!-- SIGN UP -->
     <section id="signupPanel" class="hidden">
       <h1>Create your account</h1>
-      <p class="sub">Follow the steps below, then connect Discord to finish signup.</p>
-      <ol class="check-list" style="list-style:none">
-        <li><span class="dot">1</span><span><b>Create username &amp; password</b> — fill in the form below</span></li>
-        <li><span class="dot">2</span><span><b>Connect Discord</b> — authorise with the account in our server</span></li>
-        <li><span class="dot">3</span><span><b>Make sure to verify (steps in the discord)</b> — say <code>website verify</code> in the verify channel and get the verified role</span></li>
-      </ol>
+      <p class="sub">Choose a Total Hub username and password, then connect Discord to confirm you're a member with the verified role.</p>
       <div class="alert red" id="s1Err"></div>
       <form id="s1Form">
         <label><span>Total Hub username</span><input id="suUser" autocomplete="username" placeholder="Choose a username" minlength="2" maxlength="32" required></label>
@@ -216,7 +229,7 @@ const errors = {
   oauth_state: 'Your Discord signup session expired. Please try again.',
   oauth_denied: 'Discord authorisation was cancelled. You can try again.',
   oauth_failed: 'Discord signup could not be completed. Please try again.',
-  discord_role: 'You need to join the Total Hub Discord, say “website verify” in the verify channel, and obtain the verified role before signing up.',
+  discord_role: 'You need to join the Total Hub Discord and obtain the verified role before signing up.',
   account_exists: 'A Total Hub account is already linked to that Discord account. Please log in.',
   username_taken: 'That Total Hub username is already taken. Choose another one.'
 };
@@ -247,5 +260,54 @@ $('s1Form').addEventListener('submit', async e => {
   location.href = r.authorizeUrl;
 });
 </script>
+
+<!-- Adsterra Social Bar -->
+<script data-cfasync="false" src="https://bauval.org/14/5a455469ba60d887321c52b67cd9d926" onerror="window.__adsBarFail=1"></script>
+<script>
+(function () {
+  function lockPage() {
+    var screen = document.getElementById('adblockScreen');
+    if (!screen || screen.classList.contains('active')) return;
+    screen.classList.add('active');
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function makeBait() {
+    var b = document.createElement('div');
+    b.className = 'adsbox ad-banner adsbygoogle pub_300x250 pub_728x90 text-ad textAd text_ad text_ads text-ads';
+    b.setAttribute('aria-hidden', 'true');
+    b.style.cssText = 'width:1px!important;height:1px!important;position:absolute!important;left:-10000px!important;top:-1000px!important;pointer-events:none!important;';
+    b.innerHTML = '&nbsp;';
+    document.body.appendChild(b);
+    return b;
+  }
+
+  function baitLooksBlocked(b) {
+    try {
+      var cs = window.getComputedStyle(b);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+      if (b.offsetHeight === 0) return true;
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function runCheck() {
+    var bait = makeBait();
+    setTimeout(function () {
+      var baitBlocked = baitLooksBlocked(bait);
+      try { bait.remove(); } catch (e) {}
+      var scriptsFailed = window.__adsPopFail === 1 && window.__adsBarFail === 1;
+      if (baitBlocked || scriptsFailed) lockPage();
+    }, 1000);
+  }
+
+  if (document.readyState === 'complete') setTimeout(runCheck, 1000);
+  else window.addEventListener('load', function () { setTimeout(runCheck, 1000); }, { once: true });
+})();
+</script>
+
 </body>
 </html>
