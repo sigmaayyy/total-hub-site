@@ -17,11 +17,23 @@ const {
   JWT_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
   GUILD_ID = '1379886523515928677',
   VERIFIED_ROLE_ID = '1379886523528515635',
+  ADLESS_USERS = 'thezoidrealm',
   PORT = 3000, NODE_ENV
 } = process.env;
 
 /* Render uses DISCORD_TOKEN — accept either name */
 const BOT_TOKEN = DISCORD_BOT_TOKEN || DISCORD_TOKEN || '';
+
+/* Comma-separated usernames that get the ad-free experience. Easy to extend via env:
+   ADLESS_USERS=thezoidrealm,friend1,friend2
+*/
+function isAdlessUser(username) {
+  const list = String(ADLESS_USERS || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase().replace(/^@/, ''))
+    .filter(Boolean);
+  return list.includes(String(username || '').trim().toLowerCase().replace(/^@/, ''));
+}
 
 if (!JWT_SECRET || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.error('Missing required environment settings. Check .env.example.');
@@ -406,7 +418,8 @@ app.get('/api/me', async (req, res) => {
       leftServer: membership.checked && membership.inGuild === false,
       needsDiscordLink: !membership.checked,
       hasVerifiedRole: membership.hasRole === true,
-      leftAt: membership.leftAt
+      leftAt: membership.leftAt,
+      adless: isAdlessUser(user.username)
     });
   } catch { res.json({ ok: false }); }
 });
