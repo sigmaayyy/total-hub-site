@@ -8,8 +8,6 @@
 <title>Total Hub — Script Library</title>
 <link rel="icon" type="image/png" sizes="512x512" href="assets/totalhub-logo.png">
 
-<!-- Adsterra Popunder -->
-<script data-cfasync="false" src="https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723" onerror="window.__adsPopFail=1"></script>
 
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -601,16 +599,35 @@ button, input { font: inherit; }
 @media (max-width: 600px) {
   .topbar {
     height: auto;
-    min-height: 56px;
-    padding: 12px 16px;
+    min-height: 48px;
+    padding: 8px 12px;
     flex-wrap: wrap;
+    gap: 8px;
   }
-  .nav { flex-wrap: wrap; gap: 6px; }
-  .nav a, .nav button { padding: 7px 11px; font-size: 12px; }
-  .grid { grid-template-columns: 1fr; }
-  .script-card { min-height: 0; }
+  .logo img { width: 28px; height: 28px; }
+  .logo span { font-size: 15px; }
+  .nav { flex-wrap: wrap; gap: 5px; }
+  .nav a, .nav button { padding: 6px 9px; font-size: 11.5px; border-radius: 8px; }
+  .wrap { padding: 12px 12px 40px; }
+  .hero { margin-bottom: 14px; }
+  .hero h1 { font-size: 22px; letter-spacing: -0.5px; }
+  .hero p { font-size: 12.5px; margin-bottom: 12px; }
+  .searchrow { gap: 6px; }
+  .searchrow input { height: 38px; font-size: 13px; padding: 0 12px; }
+  .filters { gap: 6px; margin-top: 10px; }
+  .filter { padding: 6px 10px; font-size: 12px; }
+  .grid { grid-template-columns: 1fr; gap: 10px; }
+  .script-card { min-height: 0; padding: 12px; border-radius: 12px; }
+  .cardhead { margin-bottom: 6px; }
+  .script-card h3 { font-size: 14px; }
+  .script-card p { font-size: 12px; margin-bottom: 8px; }
+  .codebox { height: 36px; padding: 8px 10px; font-size: 10px; }
+  .actions { gap: 6px; }
+  .actions button { min-height: 34px; font-size: 12.5px; padding: 7px 10px; }
   .mouse-glow { display: none; }
   .executorGrid { grid-template-columns: 1fr; }
+  .adless-cta { font-size: 12px !important; padding: 8px 12px !important; }
+  .adless-modal .adblock-card { padding: 22px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after {
@@ -658,6 +675,24 @@ button, input { font: inherit; }
   </div>
 </div>
 
+
+<div id="adlessModal" class="modalback adless-modal" role="dialog" aria-modal="true" aria-labelledby="adlessTitle">
+  <section class="modal adblock-card" style="width:min(460px,100%)">
+    <div class="adblock-icon" aria-hidden="true">✦</div>
+    <h2 id="adlessTitle">Get Adless</h2>
+    <div class="steps">
+      <ol>
+        <li><strong>Step 1:</strong> In Discord, go to this channel:<br>
+          <a href="https://discord.com/channels/1379886523515928677/1379886524367376511" target="_blank" rel="noopener">https://discord.com/channels/1379886523515928677/1379886524367376511</a>
+        </li>
+        <li><strong>Step 2:</strong> Follow the steps on the following channel.</li>
+      </ol>
+    </div>
+    <a class="adblock-refresh" href="https://discord.com/channels/1379886523515928677/1379886524367376511" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:10px">Open Discord channel</a>
+    <button class="adblock-refresh" type="button" id="closeAdlessModal" style="background:transparent;color:var(--green)">Close</button>
+  </section>
+</div>
+
 <header class="topbar">
   <a class="logo" href="./" aria-label="Total Hub Home"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
   <nav class="nav" aria-label="Main navigation">
@@ -677,6 +712,7 @@ button, input { font: inherit; }
       <input id="search" type="search" placeholder="Search scripts..." aria-label="Search scripts">
       <button class="iconbtn" id="showAll" title="Clear search" aria-label="Clear search">▤</button>
     </div>
+    <button type="button" class="adless-cta" id="adlessCta">Get Adless Today: Starting at £0.99!</button>
     <div class="filters" role="group" aria-label="Filter scripts">
       <button class="filter active" data-filter="All">All</button>
       <button class="filter" data-filter="AutoFarm">AutoFarm</button>
@@ -750,8 +786,6 @@ button, input { font: inherit; }
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<!-- Adsterra Social Bar -->
-<script data-cfasync="false" src="https://bauval.org/14/5a455469ba60d887321c52b67cd9d926" onerror="window.__adsBarFail=1"></script>
 
 <script>
 'use strict';
@@ -833,11 +867,46 @@ function getShownScripts() {
 }
 
 const ACTION_GATE_URL = 'https://araplhn.org/4/560e972ecd5339a08545e26af8c781d6';
+const AD_POPUNDER = 'https://abscloud.org/1/2efe8f5dce7977ea5a3cf159ea957723';
+const AD_SOCIALBAR = 'https://bauval.org/14/5a455469ba60d887321c52b67cd9d926';
 
 /* ---- Account state (set by /api/me) ---- */
 let currentUser = null;
 let currentUserData = null;
+let isAdless = false;
 const authBtn = document.getElementById('authBtn');
+
+function loadAdsForNormalUsers() {
+  if (isAdless || window.__adsInjected) return;
+  window.__adsInjected = true;
+  const pop = document.createElement('script');
+  pop.dataset.cfasync = 'false';
+  pop.src = AD_POPUNDER;
+  pop.onerror = function () { window.__adsPopFail = 1; };
+  document.head.appendChild(pop);
+  const bar = document.createElement('script');
+  bar.dataset.cfasync = 'false';
+  bar.src = AD_SOCIALBAR;
+  bar.onerror = function () { window.__adsBarFail = 1; };
+  document.body.appendChild(bar);
+}
+
+function applyAdlessUI() {
+  window.__adlessUser = !!isAdless;
+  const cta = document.getElementById('adlessCta');
+  if (!cta) return;
+  if (isAdless) {
+    cta.textContent = 'Adless active on this account';
+    cta.classList.add('active');
+    cta.disabled = true;
+    const ab = document.getElementById('adblockScreen');
+    if (ab) ab.classList.remove('active');
+  } else {
+    cta.textContent = 'Get Adless Today: Starting at £0.99!';
+    cta.classList.remove('active');
+    cta.disabled = false;
+  }
+}
 
 function updateAuthUI() {
   if (currentUser) {
@@ -903,7 +972,10 @@ async function checkMembership(isInitial) {
     if (isInitial) {
       currentUserData = r;
       currentUser = r.username;
+      isAdless = !!r.adless;
       updateAuthUI();
+      applyAdlessUI();
+      if (!isAdless) loadAdsForNormalUsers();
       document.getElementById('accountSettings').style.display = 'block';
       document.getElementById('accountInfo').textContent = 'Signed in as @' + r.username + ' · Discord ID linked · Created ' + new Date(r.createdAt).toLocaleDateString();
       loadRemotePreferences();
@@ -927,6 +999,7 @@ function startMembershipPolling() {
 /* First check immediately — no artificial delay */
 checkMembership(true).then(() => {
   if (currentUser && !leftServerLocked) startMembershipPolling();
+  if (!isAdless) loadAdsForNormalUsers();
 });
 
 /* Re-check the instant the tab is focused again */
@@ -990,18 +1063,20 @@ document.getElementById('reverifyBtn')?.addEventListener('click', async () => {
   }
 });
 
-function runWithActionGate(control, action) {
-  if (!currentUser) {
-    notify('Log in to copy or download scripts.');
-    setTimeout(() => { window.location.href = '/login.html'; }, 1100);
-    return;
-  }
-  if (control.dataset.actionGateReady === 'true') {
-    control.dataset.actionGateReady = 'false';
-    action();
-    return;
-  }
 
+
+document.getElementById('adlessCta')?.addEventListener('click', () => {
+  if (isAdless) return;
+  document.getElementById('adlessModal')?.classList.add('open');
+});
+document.getElementById('closeAdlessModal')?.addEventListener('click', () => {
+  document.getElementById('adlessModal')?.classList.remove('open');
+});
+document.getElementById('adlessModal')?.addEventListener('click', e => {
+  if (e.target.id === 'adlessModal') e.currentTarget.classList.remove('open');
+});
+
+function openAdLink() {
   try {
     const gateLink = document.createElement('a');
     gateLink.href = ACTION_GATE_URL;
@@ -1012,9 +1087,32 @@ function runWithActionGate(control, action) {
     gateLink.click();
     gateLink.remove();
   } catch (e) {}
+}
 
-  control.dataset.actionGateReady = 'true';
-  notify('Complete the page, then press the button again.');
+function runWithActionGate(control, action) {
+  if (!currentUser) {
+    notify('Log in to copy or download scripts.');
+    setTimeout(() => { window.location.href = '/login.html'; }, 1100);
+    return;
+  }
+  /* Adless users skip ads entirely */
+  if (isAdless) {
+    action();
+    return;
+  }
+  if (control.dataset.gateBusy === 'true') return;
+  control.dataset.gateBusy = 'true';
+  const prev = control.textContent;
+  control.disabled = true;
+  control.textContent = 'Wait 2s…';
+  notify('Please wait 2 seconds…');
+  setTimeout(() => {
+    openAdLink();
+    control.disabled = false;
+    control.textContent = prev;
+    control.dataset.gateBusy = 'false';
+    action();
+  }, 2000);
 }
 
 async function copyText(text) {
@@ -1190,22 +1288,18 @@ const executorItems = [
 
 function gateExecutorLink(event, link, destination) {
   event.preventDefault();
-  if (link.dataset.actionGateReady === 'true') {
-    link.dataset.actionGateReady = 'false';
+  if (isAdless) {
     window.open(destination, '_blank', 'noopener');
     return false;
   }
-  const gateLink = document.createElement('a');
-  gateLink.href = ACTION_GATE_URL;
-  gateLink.target = '_blank';
-  gateLink.rel = 'noopener noreferrer';
-  gateLink.style.display = 'none';
-  document.body.appendChild(gateLink);
-  gateLink.click();
-  gateLink.remove();
-
-  link.dataset.actionGateReady = 'true';
-  notify('Page opened in a new tab. Press the executor link again to continue.');
+  if (link.dataset.gateBusy === 'true') return false;
+  link.dataset.gateBusy = 'true';
+  notify('Please wait 2 seconds…');
+  setTimeout(() => {
+    openAdLink();
+    link.dataset.gateBusy = 'false';
+    window.open(destination, '_blank', 'noopener');
+  }, 2000);
   return false;
 }
 
@@ -1301,12 +1395,13 @@ if (canHover) {
   }
 
   function runCheck() {
+    if (window.__adlessUser || (typeof isAdless !== 'undefined' && isAdless)) return;
     var bait = makeBait();
     setTimeout(function () {
+      if (window.__adlessUser || (typeof isAdless !== 'undefined' && isAdless)) return;
       var baitBlocked = baitLooksBlocked(bait);
       try { bait.remove(); } catch (e) {}
       var scriptsFailed = window.__adsPopFail === 1 && window.__adsBarFail === 1;
-      // Need clear bait block, or both ad scripts failed to load
       if (baitBlocked || scriptsFailed) lockPage();
     }, 1000);
   }
