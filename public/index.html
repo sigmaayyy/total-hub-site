@@ -37,6 +37,7 @@ body {
   color: var(--text);
   font: 14px/1.5 'Inter', system-ui, -apple-system, sans-serif;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 button, input { font: inherit; }
@@ -593,42 +594,208 @@ button, input { font: inherit; }
   opacity: 0;
 }
 
-@media (max-width: 900px) {
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.nav .adless-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 214, 102, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffe08a, #e6b422);
+  color: #1a1400;
+  font-weight: 800;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter .15s, transform .15s;
 }
-@media (max-width: 600px) {
+.nav .adless-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.nav .adless-cta.active {
+  border-color: rgba(0, 245, 160, 0.5);
+  background: rgba(0, 245, 160, 0.15);
+  color: var(--green);
+  cursor: default;
+  transform: none;
+  filter: none;
+}
+.adless-modal .steps { text-align: left; margin: 0 0 18px; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+.adless-modal .steps strong { color: var(--text); }
+.adless-modal .steps a { color: var(--green); word-break: break-all; }
+.adless-modal ol { margin: 8px 0 0 18px; }
+.adless-modal li { margin: 8px 0; }
+
+
+/* ---- Top bar trailing cluster ---- */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nav-toggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 18px;
+  cursor: pointer;
+}
+.nav-toggle:hover { border-color: var(--green); color: var(--green); }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .script-card { min-height: 0; }
+}
+
+@media (max-width: 720px) {
+  body { overflow-x: hidden; }
+
   .topbar {
-    height: auto;
-    min-height: 48px;
-    padding: 8px 12px;
-    flex-wrap: wrap;
+    height: 56px;
+    padding: 0 12px;
     gap: 8px;
   }
-  .logo img { width: 28px; height: 28px; }
-  .logo span { font-size: 15px; }
-  .nav { flex-wrap: wrap; gap: 5px; }
-  .nav a, .nav button { padding: 6px 9px; font-size: 11.5px; border-radius: 8px; }
-  .wrap { padding: 12px 12px 40px; }
-  .hero { margin-bottom: 14px; }
-  .hero h1 { font-size: 22px; letter-spacing: -0.5px; }
-  .hero p { font-size: 12.5px; margin-bottom: 12px; }
-  .searchrow { gap: 6px; }
-  .searchrow input { height: 38px; font-size: 13px; padding: 0 12px; }
-  .filters { gap: 6px; margin-top: 10px; }
-  .filter { padding: 6px 10px; font-size: 12px; }
-  .grid { grid-template-columns: 1fr; gap: 10px; }
-  .script-card { min-height: 0; padding: 12px; border-radius: 12px; }
-  .cardhead { margin-bottom: 6px; }
-  .script-card h3 { font-size: 14px; }
-  .script-card p { font-size: 12px; margin-bottom: 8px; }
-  .codebox { height: 36px; padding: 8px 10px; font-size: 10px; }
-  .actions { gap: 6px; }
-  .actions button { min-height: 34px; font-size: 12.5px; padding: 7px 10px; }
-  .mouse-glow { display: none; }
+  .logo { gap: 8px; font-size: 16px; }
+  .logo img { width: 32px; height: 32px; border-radius: 8px; }
+  .logo span { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; }
+
+  .nav-toggle { display: inline-flex; }
+
+  /* Collapse secondary links into a panel */
+  .nav {
+    display: none;
+    position: absolute;
+    top: 56px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 10px 12px 14px;
+    background: rgba(3, 7, 6, 0.96);
+    border-bottom: 1px solid var(--line-soft);
+    backdrop-filter: blur(16px);
+    z-index: 60;
+  }
+  .nav.open { display: flex; }
+  .nav a, .nav button {
+    width: 100%;
+    text-align: center;
+    padding: 12px 14px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+
+  .nav .adless-cta,
+  .topbar-right .adless-cta {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .topbar-right .account {
+    padding: 8px 10px;
+    font-size: 12px;
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wrap {
+    width: 100%;
+    margin: 16px auto 48px;
+    padding: 0 12px;
+  }
+  .hero { margin-bottom: 18px; }
+  .hero h1 { font-size: 22px; letter-spacing: -0.4px; margin-bottom: 6px; }
+  .hero p { font-size: 12.5px; margin-bottom: 14px; line-height: 1.45; }
+
+  .searchrow { max-width: none; gap: 8px; }
+  .searchrow input {
+    height: 44px;
+    padding: 0 14px;
+    font-size: 16px; /* prevents iOS zoom */
+    border-radius: 12px;
+  }
+  .iconbtn { width: 44px; height: 44px; border-radius: 12px; flex: 0 0 44px; }
+
+  .filters {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    margin-top: 12px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .filters::-webkit-scrollbar { display: none; }
+  .filter {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .script-card {
+    min-height: 0;
+    padding: 14px;
+    border-radius: 12px;
+  }
+  .script-card:hover { transform: none; }
+  .cardhead { gap: 8px; }
+  .script-card h3 { font-size: 15px; }
+  .badge { font-size: 10px; }
+  .desc { font-size: 12.5px; margin: 8px 0 12px; line-height: 1.45; }
+  .codebox {
+    height: 40px;
+    padding: 10px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+  .actions {
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .actions button {
+    min-height: 44px;
+    padding: 10px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+
+  .mouse-glow { display: none !important; }
+
+  .modalback { padding: 12px; align-items: flex-end; }
+  .modal, .settingsmodal, .helpmodal, .adblock-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: min(88vh, 100%);
+    border-radius: 16px 16px 12px 12px;
+  }
+  .settingsmodal { padding: 16px; }
+  .adblock-card { padding: 22px 16px; }
+  .adblock-card h2 { font-size: 20px; }
+  .adblock-card p { font-size: 13px; }
+
   .executorGrid { grid-template-columns: 1fr; }
-  .adless-cta { font-size: 12px !important; padding: 8px 12px !important; }
-  .adless-modal .adblock-card { padding: 22px 16px; }
 }
+
+@media (max-width: 380px) {
+  .logo span { display: none; }
+  .topbar-right .adless-cta { padding: 8px 8px; font-size: 10.5px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after {
     animation: none !important;
@@ -679,13 +846,12 @@ button, input { font: inherit; }
 <div id="adlessModal" class="modalback adless-modal" role="dialog" aria-modal="true" aria-labelledby="adlessTitle">
   <section class="modal adblock-card" style="width:min(460px,100%)">
     <div class="adblock-icon" aria-hidden="true">✦</div>
-    <h2 id="adlessTitle">Get Adless</h2>
+    <h2 id="adlessTitle">Go Adless</h2>
+    <p style="margin:0 0 16px;color:var(--muted);font-size:13.5px;line-height:1.6">Remove ads on copy &amp; download for <strong style="color:var(--text)">£0.99</strong>.</p>
     <div class="steps">
       <ol>
-        <li><strong>Step 1:</strong> In Discord, go to this channel:<br>
-          <a href="https://discord.com/channels/1379886523515928677/1379886524367376511" target="_blank" rel="noopener">https://discord.com/channels/1379886523515928677/1379886524367376511</a>
-        </li>
-        <li><strong>Step 2:</strong> Follow the steps on the following channel.</li>
+        <li><strong>Step 1:</strong> Open this Discord channel and read the post.</li>
+        <li><strong>Step 2:</strong> Follow the steps in that channel to finish setup.</li>
       </ol>
     </div>
     <a class="adblock-refresh" href="https://discord.com/channels/1379886523515928677/1379886524367376511" target="_blank" rel="noopener" style="display:block;text-decoration:none;margin-bottom:10px">Open Discord channel</a>
@@ -695,13 +861,17 @@ button, input { font: inherit; }
 
 <header class="topbar">
   <a class="logo" href="./" aria-label="Total Hub Home"><img src="assets/totalhub-logo.png" alt="Total Hub logo"><span>Total Hub</span></a>
-  <nav class="nav" aria-label="Main navigation">
-    <a class="discord" href="https://discord.com/invite/FSkhEtBnaP" target="_blank" rel="noopener">Discord</a>
-    <a class="youtube" href="https://www.youtube.com/@sigmaayyyy" target="_blank" rel="noopener">YouTube</a>
-    <button class="help" id="helpBtn">Help &amp; Tools</button>
-    <button id="settingsBtn">Settings</button>
+  <div class="topbar-right">
+    <button type="button" class="adless-cta" id="adlessCta" title="Get Adless">Adless · £0.99</button>
     <a class="account" id="authBtn" href="/login.html">Login</a>
-  </nav>
+    <button type="button" class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false">☰</button>
+    <nav class="nav" id="mainNav" aria-label="Main navigation">
+      <a class="discord" href="https://discord.com/invite/FSkhEtBnaP" target="_blank" rel="noopener">Discord</a>
+      <a class="youtube" href="https://www.youtube.com/@sigmaayyyy" target="_blank" rel="noopener">YouTube</a>
+      <button class="help" id="helpBtn">Help &amp; Tools</button>
+      <button id="settingsBtn">Settings</button>
+    </nav>
+  </div>
 </header>
 
 <main class="wrap" id="scripts">
@@ -712,7 +882,6 @@ button, input { font: inherit; }
       <input id="search" type="search" placeholder="Search scripts..." aria-label="Search scripts">
       <button class="iconbtn" id="showAll" title="Clear search" aria-label="Clear search">▤</button>
     </div>
-    <button type="button" class="adless-cta" id="adlessCta">Get Adless Today: Starting at £0.99!</button>
     <div class="filters" role="group" aria-label="Filter scripts">
       <button class="filter active" data-filter="All">All</button>
       <button class="filter" data-filter="AutoFarm">AutoFarm</button>
@@ -896,13 +1065,13 @@ function applyAdlessUI() {
   const cta = document.getElementById('adlessCta');
   if (!cta) return;
   if (isAdless) {
-    cta.textContent = 'Adless active on this account';
+    cta.textContent = 'Adless ✓';
     cta.classList.add('active');
     cta.disabled = true;
     const ab = document.getElementById('adblockScreen');
     if (ab) ab.classList.remove('active');
   } else {
-    cta.textContent = 'Get Adless Today: Starting at £0.99!';
+    cta.textContent = 'Adless · £0.99';
     cta.classList.remove('active');
     cta.disabled = false;
   }
@@ -910,11 +1079,14 @@ function applyAdlessUI() {
 
 function updateAuthUI() {
   if (currentUser) {
-    authBtn.textContent = '@' + currentUser + ' · Log out';
+    const narrow = window.matchMedia('(max-width: 720px)').matches;
+    authBtn.textContent = narrow ? '@' + currentUser : '@' + currentUser + ' · Log out';
+    authBtn.title = 'Log out';
     authBtn.classList.add('in');
     authBtn.href = '#';
   } else {
     authBtn.textContent = 'Login';
+    authBtn.title = '';
     authBtn.classList.remove('in');
     authBtn.href = '/login.html';
   }
@@ -1208,6 +1380,26 @@ document.getElementById('randomBtn').addEventListener('click', () => {
 });
 
 const settingsModal = document.getElementById('settingsModal');
+
+const navToggle = document.getElementById('navToggle');
+const mainNav = document.getElementById('mainNav');
+navToggle?.addEventListener('click', () => {
+  const open = mainNav?.classList.toggle('open');
+  navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  navToggle.textContent = open ? '✕' : '☰';
+});
+mainNav?.querySelectorAll('a, button').forEach(el => {
+  el.addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 720px)').matches) {
+      mainNav.classList.remove('open');
+      if (navToggle) {
+        navToggle.setAttribute('aria-expanded', 'false');
+        navToggle.textContent = '☰';
+      }
+    }
+  });
+});
+
 document.getElementById('settingsBtn').addEventListener('click', () => settingsModal.classList.add('open'));
 document.getElementById('closeSettings').addEventListener('click', () => settingsModal.classList.remove('open'));
 settingsModal.addEventListener('click', e => { if (e.target === settingsModal) settingsModal.classList.remove('open'); });
